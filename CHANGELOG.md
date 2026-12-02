@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `kitbag inspect <SOURCE> --scan [--threshold SEVERITY] [--format text|json|sarif]` scans a profile's or plugin's text for remote or encoded code execution, prompt-injection phrasing, hidden Unicode, base64 blocks and references to SSH keys and credential files, reporting severity, file and line (never the matched text), and exits 1 on a finding at or over the threshold (default `high`). SARIF output is 2.1.0. `kitbag apply --scan-threshold SEVERITY` refuses to apply a source with such a finding; it can't be combined with `--remote` (#170)
+
 ## [0.1.12] - 2026-11-28
 
 ### Added
