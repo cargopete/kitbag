@@ -28,6 +28,7 @@ pub mod policy;
 pub mod portable;
 pub mod profile_io;
 pub mod remote;
+pub mod scan;
 pub mod schema;
 pub mod secrets;
 pub mod secrets_cmd;

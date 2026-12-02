@@ -20,6 +20,7 @@ use crate::plan_fs::read_text_opt;
 use crate::policy;
 use crate::profile_io::{self, MANIFEST};
 use crate::remote;
+use crate::scan::{self, Severity};
 use crate::schema;
 use crate::secrets::{RefStyle, RenderState, render_refs};
 use crate::secrets_cmd::{self, FromArgs, SealArgs, SecretsCmd};
@@ -138,6 +139,10 @@ enum Cmd {
         apply: ApplyArgs,
         #[command(flatten)]
         remote: RemoteArgs,
+        /// Scan the source's text first (see 'inspect --scan') and refuse to
+        /// apply it when a finding is at or over this severity
+        #[arg(long, value_enum, value_name = "SEVERITY", conflicts_with = "remote")]
+        scan_threshold: Option<Severity>,
         #[command(flatten)]
         secrets_from: FromArgs,
     },
@@ -170,6 +175,17 @@ enum Cmd {
         /// Machine-readable output
         #[arg(long)]
         json: bool,
+        /// Instead of the summary, scan the source's text for risky content
+        /// ('curl | sh', prompt injection, hidden Unicode, base64 blocks, reads
+        /// of SSH keys); exits 1 on a finding at or over --threshold
+        #[arg(long)]
+        scan: bool,
+        /// With --scan: the lowest severity that fails [default: high]
+        #[arg(long, value_enum, value_name = "SEVERITY", requires = "scan")]
+        threshold: Option<Severity>,
+        /// With --scan: report format [default: text]
+        #[arg(long, value_enum, requires = "scan", conflicts_with = "json")]
+        format: Option<ScanFormat>,
     },
     /// Show where the instructions and rules in each tool differ from the
     /// profile, or (without PROFILE) changed since the last apply. Never writes
@@ -811,6 +827,7 @@ pub fn run(cli: Cli) -> Result<i32> {
             apply,
             remote,
             secrets_from,
+            scan_threshold,
         } => {
             check_secrets_from(&secrets_from, &remote, &source)?;
             if let Some(host) = remote.remote.clone() {
@@ -830,6 +847,7 @@ pub fn run(cli: Cli) -> Result<i32> {
                 &apply,
                 Mode::Apply { yes, dry_run },
                 Some(&secrets_from),
+                scan_threshold,
             )
         }
         Cmd::Diff {
@@ -858,13 +876,33 @@ pub fn run(cli: Cli) -> Result<i32> {
                 &apply,
                 Mode::Diff { exit_code },
                 Some(&secrets_from),
+                None,
             )
         }
         Cmd::Inspect {
             source,
             targets,
+            apply: _,
+            json,
+            scan,
+            threshold,
+            format,
+        } if scan => cmd_scan(
+            &source,
+            &targets,
+            threshold.unwrap_or(Severity::High),
+            format.unwrap_or(if json {
+                ScanFormat::Json
+            } else {
+                ScanFormat::Text
+            }),
+        ),
+        Cmd::Inspect {
+            source,
+            targets,
             apply,
             json,
+            ..
         } => cmd_inspect(
             &context(home, Some(&targets.place))?,
             &source,
@@ -1850,8 +1888,21 @@ fn cmd_apply(
     a: &ApplyArgs,
     mode: Mode,
     secrets_from: Option<&FromArgs>,
+    scan_threshold: Option<Severity>,
 ) -> Result<i32> {
     let (mut resolved, profile) = load_source(src, t.path.as_deref(), t.fetch())?;
+    // Before anything is planned or a secrets bundle opened.
+    if let Some(threshold) = scan_threshold {
+        let findings = scan::scan_profile(&resolved.dir, &profile)?;
+        let over = scan::at_or_over(&findings, threshold);
+        if over > 0 {
+            print_findings(&findings);
+            bail!(
+                "not applying: {over} scan finding(s) at or over '{}'",
+                threshold.as_str()
+            );
+        }
+    }
     if let (Some(source), Some(commit)) = (&a.copy_of_git, &a.copy_of_commit) {
         resolved.treat_as_git_copy(source, commit)?;
     }
@@ -2071,6 +2122,57 @@ fn server_view(name: &str, s: &McpServer) -> ServerView {
             .map(|x| format!("{}: looks like a secret ({})", x.location, x.reason))
             .collect(),
     }
+}
+
+/// How `inspect --scan` reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ScanFormat {
+    Text,
+    Json,
+    Sarif,
+}
+
+fn print_findings(findings: &[scan::Finding]) {
+    for f in findings {
+        let severity = f.rule.severity;
+        let colour = if severity >= Severity::High {
+            RED
+        } else {
+            YELLOW
+        };
+        println!(
+            "{} {}:{}  {}: {}",
+            paint(colour, format!("{:<8}", severity.as_str())),
+            visible_line(&f.file),
+            f.line,
+            f.rule.id,
+            f.rule.message
+        );
+    }
+}
+
+/// `kitbag inspect --scan`. Exit code 1 for a finding at or over `threshold`.
+fn cmd_scan(src: &str, t: &TargetArgs, threshold: Severity, format: ScanFormat) -> Result<i32> {
+    let (resolved, profile) = load_source(src, t.path.as_deref(), t.fetch())?;
+    let findings = scan::scan_profile(&resolved.dir, &profile)?;
+    let over = scan::at_or_over(&findings, threshold);
+    let report = match format {
+        ScanFormat::Json => Some(scan::to_json(&findings, threshold)),
+        ScanFormat::Sarif => Some(scan::to_sarif(&findings)),
+        ScanFormat::Text => None,
+    };
+    match report {
+        Some(v) => println!("{}", serde_json::to_string_pretty(&v)?),
+        None => {
+            print_findings(&findings);
+            println!(
+                "{} finding(s), {over} at or over '{}'",
+                findings.len(),
+                threshold.as_str()
+            );
+        }
+    }
+    Ok(i32::from(over > 0))
 }
 
 /// `kitbag inspect`: what a source holds and what applying it would do,
