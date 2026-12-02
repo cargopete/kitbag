@@ -850,6 +850,24 @@ pub fn merge_server_def(
     })
 }
 
+/// [`crate::tool_filter::fold`], for an entry that is still the same server.
+pub fn fold_filters(
+    target: &str,
+    cur: Option<&Map<String, Value>>,
+    want: &mut Map<String, Value>,
+) -> Vec<String> {
+    match cur {
+        Some(cur) if same_server(cur, want) => crate::tool_filter::fold(target, cur, want),
+        _ => Vec::new(),
+    }
+}
+
+pub fn note_filters(work: &mut Work, target: &str, name: &str, said: Vec<String>) {
+    for what in said {
+        work.warn(target, format!("MCP server '{name}': tool filter {what}"));
+    }
+}
+
 /// Note the keys a replaced server entry lost.
 pub fn note_dropped_server_keys(
     work: &mut Work,
@@ -1008,7 +1026,9 @@ pub fn merge_json_servers_off(
     for (name, def) in servers {
         let Value::Object(want) = def else { continue };
         let cur = existing.get(name).and_then(Value::as_object);
-        let Some(merged) = merge_server_def(cur, want, managed) else {
+        let mut want = want.clone();
+        let said = fold_filters(target, cur, &mut want);
+        let Some(merged) = merge_server_def(cur, &want, managed) else {
             continue;
         };
         if cur.is_some() && !opts.overwrite {
@@ -1021,6 +1041,7 @@ pub fn merge_json_servers_off(
             );
             continue;
         }
+        note_filters(work, target, name, said);
         note_dropped_server_keys(work, target, name, path, &merged.dropped);
         note_refused_oauth(work, target, name, path, &merged.refused);
         let mut full: Vec<&str> = key_path.to_vec();
@@ -1675,6 +1696,9 @@ pub fn servers_for<'p>(
                 format!("MCP server '{name}' is disabled in the profile; not written"),
             );
             continue;
+        }
+        if crate::tool_filter::dialect(target).is_none() {
+            crate::tool_filter::note_unsupported(work, target, name, s);
         }
         out.push((name, s));
     }

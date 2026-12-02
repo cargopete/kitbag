@@ -100,7 +100,10 @@ fn capture_user() {
         "{:?}",
         r.notes
     );
-    assert!(said("keys not captured: tools"));
+    assert_eq!(
+        p.mcp_servers["github"].tools_allow,
+        ["create_issue", "list_issues"]
+    );
     assert!(said("'linear' signs in with OAuth"));
     assert!(said("SOUL.md is Hermes's persona file"));
 }
@@ -732,6 +735,8 @@ fn hermes_to_claude_code_and_back() {
             // `auth: oauth` is a marker Claude Code has no key for.
             let mut s = s.clone();
             s.oauth = None;
+            // Claude Code has no allow list.
+            s.tools_allow.clear();
             assert_eq!(&back.mcp_servers[name], &s, "server {name}");
         }
     }

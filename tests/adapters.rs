@@ -1370,11 +1370,7 @@ fn copilot_capture_user() {
         "literal key is redacted: {:?}",
         ctx.headers
     );
-    assert!(
-        r.notes
-            .iter()
-            .any(|n| n.message.contains("'context7': tools not captured"))
-    );
+    assert_eq!(ctx.tools_allow, ["resolve-library-id", "get-library-docs"]);
     // Copilot expands ${VAR:-default} itself, so it is kept.
     assert_eq!(
         p.mcp_servers["notes"].args,

@@ -318,7 +318,6 @@ enum Cmd {
         )]
         mcp_timeout: u64,
     },
-    /// Show supported tools, what each supports, and which are installed
     /// Work with the encrypted secrets bundle (secrets.age)
     Secrets {
         #[command(subcommand)]
@@ -330,6 +329,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: SessionsCmd,
     },
+    /// Show supported tools, what each supports (MCP tool allow/deny lists
+    /// included), and which are installed
     ListTargets {
         #[command(flatten)]
         place: Place,
@@ -1247,6 +1248,7 @@ fn cmd_capture(
             if !prune {
                 uncaptured_items = profile_io::keep_uncaptured_items(&mut r.profile, old);
             }
+            crate::tool_filter::keep(&mut r.profile, old);
             let kept = profile_io::keep_targeting(&mut r.profile, old);
             let uncaptured = if prune {
                 old.mcp_servers
@@ -4954,6 +4956,7 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
                     "scopes": a.scopes().iter().map(ToString::to_string).collect::<Vec<_>>(),
                     "detected": a.scopes().contains(&env.scope) && a.detect(env),
                     "support": support,
+                    "mcp_tool_filters": crate::tool_filter::support(a.id(), env.scope),
                     "locations": a.scopes().contains(&env.scope).then(|| a.locations(env).into_iter()
                         .map(|(k, p)| (k.to_string(), json!(p.display().to_string()))).collect::<serde_json::Map<_, _>>()),
                 })
@@ -4965,7 +4968,7 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
     println!("{}", paint(BOLD, format!("Targets ({} scope)", env.scope)));
     let header: Vec<&str> = Feature::ALL.iter().map(|f| f.as_str()).collect();
     println!(
-        "  {:<16} {:<9} {}",
+        "  {:<16} {:<9} {}mcp-tool-filter",
         "id",
         "detected",
         header
@@ -4987,15 +4990,16 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
             .map(|f| format!("{:<14}", a.supports(env.scope, *f).as_str()))
             .collect();
         println!(
-            "  {:<16} {detected} {cells}",
-            paint(CYAN, format!("{:<16}", a.id()))
+            "  {:<16} {detected} {cells}{}",
+            paint(CYAN, format!("{:<16}", a.id())),
+            crate::tool_filter::support(a.id(), env.scope)
         );
     }
     println!(
         "\n{}",
         paint(
             DIM,
-            "native = first-class support, folded = merged into the instructions file, - = not supported"
+            "native = first-class support, folded = merged into the instructions file, - = not supported\nmcp-tool-filter: which of tools_allow / tools_deny reach the tool; glob = patterns too (* glob = `*` only)"
         )
     );
     Ok(0)

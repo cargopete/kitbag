@@ -270,7 +270,7 @@ fn import(
     }
     let tools = string_list(def.get("tools"));
     let mut left: Vec<&str> = Vec::new();
-    if def.contains_key("tools") && tools != ["*"] {
+    if def.get("tools").is_some_and(|t| !t.is_array()) && tools != ["*"] {
         left.push("tools");
     }
     // Copilot's MCP docs (re-read 2026-11-27) don't name these `oauth*` keys,
@@ -295,6 +295,7 @@ fn import(
             ),
         );
     }
+    crate::tool_filter::read(ID, def, &mut s);
     import_server(cap, ID, name, s, bare_dollar);
 }
 
@@ -908,6 +909,7 @@ fn apply_user_servers(
         if !keeps_tools {
             def.insert("tools".into(), json!(["*"]));
         }
+        crate::tool_filter::write(work, ID, name, &s, &mut def);
         servers.push((name.clone(), Value::Object(def)));
     }
     // Copilot CLI's `disabledMcpServers` (in its settings.json) lists servers
@@ -976,6 +978,7 @@ fn apply_project_servers(
                 ),
             );
         }
+        crate::tool_filter::note_unsupported(work, ID, name, s);
         note_unlisted_refs(work, name, &[("url", s.url.as_deref())]);
         if !s.applies_to(claude_code::ID) {
             work.warn(

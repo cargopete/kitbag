@@ -46,6 +46,7 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
     let mut failures = Vec::new();
     let mut read = 0;
     // Per server, the tools that have it on and those that keep it off.
+    let mut filters: BTreeMap<String, crate::tool_filter::Gathered> = Default::default();
     let mut off_state: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     for a in targets {
         if !a.scopes().contains(&env.scope) {
@@ -87,6 +88,14 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
         }
         let merged = &mut out.profile;
         for (n, mut s) in c.profile.mcp_servers {
+            // Tool filters are gathered across tools: most hold only part.
+            if !filters.entry(n.clone()).or_default().take(&mut s) {
+                out.notes.push(note(
+                    Level::Warn,
+                    a.id(),
+                    format!("MCP server '{n}' has a different tool allow list than one already captured from another tool; kept the first"),
+                ));
+            }
             // Whether each tool has the server switched off is kept apart, so
             // tools that disagree don't make the servers "differ".
             let st = off_state.entry(n.clone()).or_default();
@@ -235,6 +244,11 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
                 .map(|f| format!("\n  - {f}"))
                 .collect::<String>()
         );
+    }
+    for (n, g) in filters {
+        if let Some(server) = out.profile.mcp_servers.get_mut(&n) {
+            g.put(server);
+        }
     }
     // Off in every tool that has it: disabled. Off in some only: off for just
     // those tools, which is what `disabled_on` says.

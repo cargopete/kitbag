@@ -197,6 +197,7 @@ fn codex_server(
     if s.disabled {
         t.insert("enabled".into(), json!(false));
     }
+    crate::tool_filter::write(work, ID, name, s, &mut t);
     res.finish(work, ID, "Codex", name, "config.toml");
     Some(t)
 }
@@ -225,6 +226,7 @@ fn import(cap: &mut Captured, name: &str, def: &Map<String, Value>) {
         .keys()
         .map(String::as_str)
         .filter(|k| !MANAGED_KEYS.contains(k) && !crate::oauth::KEYS.contains(k))
+        .filter(|k| !matches!(*k, "enabled_tools" | "disabled_tools"))
         .collect();
     if !dropped.is_empty() {
         cap.info(
@@ -235,7 +237,7 @@ fn import(cap: &mut Captured, name: &str, def: &Map<String, Value>) {
             ),
         );
     }
-    let s = McpServer {
+    let mut s = McpServer {
         command: str_of(def.get("command")),
         args: string_list(def.get("args")),
         env,
@@ -246,6 +248,7 @@ fn import(cap: &mut Captured, name: &str, def: &Map<String, Value>) {
         oauth: crate::oauth::read(ID, def),
         ..Default::default()
     };
+    crate::tool_filter::read(ID, def, &mut s);
     import_server(cap, ID, name, s, false);
 }
 
@@ -522,9 +525,10 @@ impl Adapter for Codex {
         }
         if !wanted.is_empty() {
             let servers = table_mut(&mut doc, &["mcp_servers"])?;
-            for (name, want) in wanted {
+            for (name, mut want) in wanted {
                 let cur = servers.get(&name).map(item_to_json);
                 let cur_obj = cur.as_ref().and_then(Value::as_object);
+                let said = super::common::fold_filters(ID, cur_obj, &mut want);
                 let Some(merged) = merge_server_def(cur_obj, &want, MANAGED_KEYS) else {
                     continue;
                 };
@@ -532,6 +536,7 @@ impl Adapter for Codex {
                     work.warn(ID, format!("kept existing MCP server '{name}' in {} because --no-overwrite was given", p.config.display()));
                     continue;
                 }
+                super::common::note_filters(work, ID, &name, said);
                 super::common::note_dropped_server_keys(
                     work,
                     ID,
