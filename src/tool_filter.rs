@@ -1,11 +1,17 @@
 //! Portable MCP tool allow / deny lists (`tools_allow` / `tools_deny`), and
 //! each tool's own spelling of them.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
 use crate::adapters::common::string_list;
 use crate::adapters::{Scope, Work};
 use crate::model::{McpServer, Profile};
+
+/// How a plan line says a restriction in the profile does not hold in a tool.
+const LOOSER: &str = "tools stay more permissive than the profile";
+const MAYBE_LOOSER: &str = "tools may stay more permissive than the profile";
 
 /// Where a tool keeps the two lists, as its documentation (one page each,
 /// checked 2026-12-02) shows them. A tool with no [`Dialect`] has no key kitbag
@@ -139,6 +145,12 @@ pub struct Translation {
 }
 
 pub fn translate(target: &str, d: &Dialect, s: &McpServer) -> Translation {
+    translate_over(target, d, s, None)
+}
+
+/// [`translate`] onto an entry with an allow list of its own (`own`), which a
+/// tool without a deny list can still have denied tools taken out of.
+fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String]>) -> Translation {
     let mut t = Translation::default();
     let split = |list: &[String]| -> (Vec<String>, Vec<String>) {
         list.iter().cloned().partition(|p| d.globs || !is_glob(p))
@@ -146,13 +158,13 @@ pub fn translate(target: &str, d: &Dialect, s: &McpServer) -> Translation {
     if !s.tools_allow.is_empty() {
         if d.allow.is_none() {
             t.problems.push(format!(
-                "unsupported: {target} has no documented allow list for tools_allow; every tool not denied stays available"
+                "unsupported: {target} has no documented allow list for tools_allow; every tool not denied stays available; {LOOSER}"
             ));
         } else {
             let (mut ok, globs) = split(&s.tools_allow);
             if ok.is_empty() {
                 t.problems.push(format!(
-                    "unsupported: {target} documents no globs, so tools_allow ({}) is not written; the profile does not restrict the server to it here",
+                    "unsupported: {target} documents no globs, so tools_allow ({}) is not written; the profile does not restrict the server to it here; {LOOSER}",
                     quoted(&globs)
                 ));
             } else {
@@ -169,7 +181,7 @@ pub fn translate(target: &str, d: &Dialect, s: &McpServer) -> Translation {
                     // as "no tools"; elsewhere both lists go in as written.
                     if left.is_empty() && !matches!(target, "copilot" | "hermes") {
                         t.problems.push(format!(
-                            "unsupported: every tool in tools_allow is also denied and {target}'s docs don't say which list wins; check it in the tool"
+                            "unsupported: every tool in tools_allow is also denied and {target}'s docs don't say which list wins; check it in the tool, since {MAYBE_LOOSER}"
                         ));
                     } else {
                         let wide: Vec<String> = gone.into_iter().filter(|g| is_glob(g)).collect();
@@ -197,15 +209,28 @@ pub fn translate(target: &str, d: &Dialect, s: &McpServer) -> Translation {
             }
             if !bad.is_empty() {
                 t.problems.push(format!(
-                    "unsupported: {target} can't express {} in tools_deny; the tools it matches are NOT denied",
+                    "unsupported: {target} can't express {} in tools_deny; the tools it matches are NOT denied; {LOOSER}",
                     quoted(&bad)
                 ));
             }
             t.deny = ok;
         } else if t.allow.is_none() {
-            t.problems.push(format!(
-                "unsupported: {target} has no documented deny list, and with no allow list to take them out of, the tools in tools_deny are NOT denied"
-            ));
+            if let Some(own) = own {
+                let left: Vec<String> = own
+                    .iter()
+                    .filter(|a| !denied(a, &s.tools_deny))
+                    .cloned()
+                    .collect();
+                if left.len() < own.len() {
+                    t.problems
+                        .push("takes denied tools out of the entry's own allow list".to_string());
+                    t.allow = Some(left);
+                }
+            } else {
+                t.problems.push(format!(
+                    "unsupported: {target} has no documented deny list, and with no allow list to take them out of, the tools in tools_deny are NOT denied; {LOOSER}"
+                ));
+            }
         }
     }
     t
@@ -217,7 +242,7 @@ pub fn note_unsupported(work: &mut Work, target: &str, name: &str, s: &McpServer
         work.warn(
             target,
             format!(
-                "MCP server '{name}': tool filter unsupported: {target} has no documented key for tools_allow / tools_deny that kitbag writes; the server is written with NO tool restriction from the profile"
+                "MCP server '{name}': tool filter unsupported: {target} has no documented key for tools_allow / tools_deny that kitbag writes; the server is written with NO tool restriction from the profile; {LOOSER}"
             ),
         );
     }
@@ -255,10 +280,31 @@ pub fn write(
     s: &McpServer,
     def: &mut Map<String, Value>,
 ) {
+    write_over(work, target, name, s, def, None);
+}
+
+/// The allow list a Copilot entry names itself, for [`write_over`]. `None`
+/// also when it holds a denied tool but `--no-overwrite` keeps it that way.
+pub fn own_list(cur: Option<&Value>, s: &McpServer, overwrite: bool) -> Option<Vec<String>> {
+    let tools = cur?.get("tools").filter(|t| t.is_array())?;
+    let list = string_list(Some(tools));
+    let kept = !overwrite && list.iter().any(|t| denied(t, &s.tools_deny));
+    (!kept && !list.iter().any(|t| t == "*")).then_some(list)
+}
+
+/// [`write()`] onto an entry whose own allow list is `own`.
+pub fn write_over(
+    work: &mut Work,
+    target: &str,
+    name: &str,
+    s: &McpServer,
+    def: &mut Map<String, Value>,
+    own: Option<&[String]>,
+) {
     let Some(d) = dialect(target).filter(|_| wanted(s)) else {
         return;
     };
-    let t = translate(target, d, s);
+    let t = translate_over(target, d, s, own);
     for p in t.problems {
         work.warn(target, format!("MCP server '{name}': tool filter {p}"));
     }
@@ -301,14 +347,23 @@ pub fn fold(target: &str, cur: &Map<String, Value>, want: &mut Map<String, Value
     let Some(path) = d.allow else { return said };
     let old = string_list(get(cur, path));
     let new = get(want, path).map(|v| string_list(Some(v)));
+    // Copilot and Hermes read `[]` as no tools, so adding to it widens too.
+    let none = matches!(target, "copilot" | "hermes")
+        && get(cur, path)
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty);
     if let Some(new) = &new
-        && !old.is_empty()
+        && (none || !old.is_empty())
         && old != ["*"]
         && new.iter().any(|t| !old.contains(t))
     {
         said.push(format!(
             "replaces the allow list the entry had ({}) with the profile's ({})",
-            quoted(&old),
+            if none {
+                "none".to_string()
+            } else {
+                quoted(&old)
+            },
             quoted(new)
         ));
     }
@@ -325,7 +380,7 @@ pub fn fold(target: &str, cur: &Map<String, Value>, want: &mut Map<String, Value
                 set(want, path, &left);
             } else {
                 said.push(format!(
-                    "unsupported: every allowed tool is also denied and {target}'s docs don't say which list wins; check it in the tool"
+                    "unsupported: every allowed tool is also denied and {target}'s docs don't say which list wins; check it in the tool, since {MAYBE_LOOSER}"
                 ));
             }
         }
@@ -362,30 +417,6 @@ pub fn claude_server(name: &str) -> Option<String> {
     Some(name.replace('.', "_"))
 }
 
-/// Does `name` match `pattern`, where `*` is any run and `?` any one character?
-pub fn glob_match(pattern: &str, name: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let n: Vec<char> = name.chars().collect();
-    let (mut i, mut j) = (0, 0);
-    let mut star = None;
-    while j < n.len() {
-        if i < p.len() && p[i] == '*' {
-            star = Some((i, j));
-            i += 1;
-        } else if i < p.len() && (p[i] == '?' || p[i] == n[j]) {
-            i += 1;
-            j += 1;
-        } else if let Some((s, m)) = star {
-            i = s + 1;
-            j = m + 1;
-            star = Some((s, m + 1));
-        } else {
-            return false;
-        }
-    }
-    p[i..].iter().all(|c| *c == '*')
-}
-
 pub fn is_glob(pattern: &str) -> bool {
     pattern.contains(['*', '?'])
 }
@@ -400,14 +431,25 @@ pub fn union(list: &mut Vec<String>, more: &[String]) {
 }
 
 /// Carry `old`'s tool filters into a fresh capture. A tool may hold only part
-/// of them (no globs, no allow list), so what it lacks is not a removal: deny
-/// lists add up, and a captured allow list that adds nothing keeps the old one.
-pub fn keep(new: &mut Profile, old: &Profile) {
+/// of them (no globs, no allow list), so deny lists add up, and the old allow
+/// list stays when none was captured, or each captured one is just what its
+/// tool holds of the old. Any other difference is the user's edit.
+pub fn keep(new: &mut Profile, old: &Profile, seen: &BTreeMap<String, Gathered>) {
+    let same = |a: &[String], b: &[String]| {
+        a.iter().all(|t| b.contains(t)) && b.iter().all(|t| a.contains(t))
+    };
     for (name, s) in &mut new.mcp_servers {
         let Some(o) = old.mcp_servers.get(name) else {
             continue;
         };
-        if s.tools_allow.iter().all(|t| o.tools_allow.contains(t)) {
+        let unchanged = seen.get(name).is_some_and(|g| {
+            g.held.iter().all(|(target, list)| {
+                dialect(target)
+                    .and_then(|d| translate(target, d, o).allow)
+                    .is_some_and(|held| same(&held, list))
+            })
+        });
+        if s.tools_allow.is_empty() || unchanged {
             s.tools_allow.clone_from(&o.tools_allow);
         }
         let mut deny = o.tools_deny.clone();
@@ -421,14 +463,20 @@ pub fn keep(new: &mut Profile, old: &Profile) {
 pub struct Gathered {
     allow: Vec<String>,
     deny: Vec<String>,
+    /// Each allow list found, by the tool that had it.
+    held: Vec<(String, Vec<String>)>,
 }
 
 impl Gathered {
-    /// Take `server`'s filters, so tools that differ only in them stay one
-    /// server. Returns false when it has an allow list unlike an earlier one.
-    pub fn take(&mut self, server: &mut McpServer) -> bool {
+    /// Take `server`'s filters as `target` had them, so tools that differ only
+    /// in them stay one server. Returns false when it has an allow list unlike
+    /// an earlier one.
+    pub fn take(&mut self, target: &str, server: &mut McpServer) -> bool {
         union(&mut self.deny, &std::mem::take(&mut server.tools_deny));
         let allow = std::mem::take(&mut server.tools_allow);
+        if !allow.is_empty() {
+            self.held.push((target.to_string(), allow.clone()));
+        }
         if self.allow.is_empty() {
             self.allow = allow;
             return true;
@@ -436,9 +484,9 @@ impl Gathered {
         allow.is_empty() || allow == self.allow
     }
 
-    pub fn put(self, server: &mut McpServer) {
-        server.tools_allow = self.allow;
-        server.tools_deny = self.deny;
+    pub fn put(&self, server: &mut McpServer) {
+        server.tools_allow.clone_from(&self.allow);
+        server.tools_deny.clone_from(&self.deny);
     }
 }
 
@@ -510,17 +558,5 @@ mod tests {
             want.as_object_mut().unwrap(),
         );
         assert_eq!(want, json!({"excludeTools": ["mine", "theirs"]}));
-    }
-
-    #[test]
-    fn globs() {
-        assert!(glob_match("delete_*", "delete_repo"));
-        assert!(glob_match("*_repo", "delete_repo"));
-        assert!(glob_match("a*b*c", "axxbyyc"));
-        assert!(glob_match("get_?", "get_a"));
-        assert!(glob_match("*", ""));
-        assert!(!glob_match("delete_*", "get_repo"));
-        assert!(!glob_match("get_?", "get_ab"));
-        assert!(!glob_match("get", "get_repo"));
     }
 }

@@ -347,7 +347,7 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 | `codex` | `enabled_tools`, `disabled_tools` ([docs](https://learn.chatgpt.com/docs/config-file/config-reference)) | globs |
 | `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs |
 | `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it |
-| `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` without a `tools_allow` to take it out of; project scope |
+| `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` when neither the profile nor the entry has an allow list to take it out of; project scope |
 | `hermes` | `tools.include`, `tools.exclude` ([docs](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference)) | nothing; `include` wins there, so denied tools are also taken out of it |
 | `roo` | `disabledTools` ([docs](https://roocodeinc.github.io/Roo-Code/features/mcp/using-mcp-in-roo)) | `tools_allow`; globs |
 | `cursor` | none: the [docs page](https://cursor.com/docs/context/mcp) redirected to one with no per-tool key | both lists |
@@ -360,15 +360,33 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 | `cline` | none: `autoApprove` only skips the prompt ([page](https://docs.cline.bot/mcp/configuring-mcp-servers)) | both lists |
 | `continue` | none ([page](https://docs.continue.dev/customize/deep-dives/mcp)) | both lists |
 
-**An unsupported line means the tool is less restricted than the profile says.** The server is
-still written; use `disabled_on` if that is not acceptable. An allow list of globs only, on a
-tool without globs, is likewise not written. Where only some entries are globs, the exact names
-are written (fewer tools than asked) and a deny glob is reported as NOT denied.
+**Where a restriction cannot be enforced, tools stay more permissive than the profile.** The
+server is still written and the plan says so; use `disabled_on` if that is not acceptable.
+
+- The targets listed as `none` above: the server gets no tool restriction.
+- `copilot` at project scope (`.mcp.json`): no tool restriction.
+- `claude-code` and `roo` have no allow list: every tool not denied stays available.
+- `claude-code` with a server name containing `__` or ending in `_`: no tool restriction.
+- A deny glob on `codex`, `gemini-cli`, `antigravity` or `roo` (on `claude-code`, a deny entry
+  with `?`, `(` or `)`): the tools it matches are not denied.
+- `copilot` with `tools_deny` and no allow list in the profile or the entry (or one of `*`): the
+  tools are not denied. An entry's own list has the denied tools taken out; with
+  `--no-overwrite` it is kept as it is.
+- An allow list of globs only, on `codex`, `gemini-cli`, `antigravity` or `copilot`: it is not
+  written.
+- `antigravity` with every allowed tool also denied: its docs don't say which list wins, so
+  tools may stay more permissive.
+
+Where only some `tools_allow` entries are globs, the exact names are written (fewer tools than
+asked).
 
 Tools already denied in an entry stay denied. An allow list in the profile replaces the entry's,
-and the plan says so when that adds a tool. Removing a list from the profile does not remove it
-from a tool; edit the tool's file for that. `capture` reads the keys back, and `capture --force`
-into an existing profile keeps the globs and lists a tool could not hold.
+and the plan says so when that adds a tool (for `copilot` and `hermes`, adding to an empty list,
+which means no tools, counts). Removing a list from the profile does not remove it from a tool;
+edit the tool's file for that. `capture` reads the keys back. `capture --force` into an existing
+profile keeps its denied tools, and keeps its allow list when none was captured or the captured
+one differs only by what the tool cannot hold (a glob, a denied tool taken out); any other
+difference, such as a tool you removed, replaces it.
 
 The switch each tool has, from its own documentation (the entry stays and is marked, the
 plan lists it under "MCP servers turned off", and `status` reads it as in sync):
@@ -2831,7 +2849,7 @@ No further candidates are named here; open an issue for the tool you miss. Issue
   setting only controls whether its Add Server flow offers that file. VS Code's
   older `.vscode/mcp.json` is deprecated and Copilot CLI doesn't read it, so kitbag only reads it
   at capture. In the user file (`~/.copilot/mcp-config.json`)
-  servers get `tools: ["*"]`, or the profile's `tools_allow`; without one, an entry's own list is kept
+  servers get `tools: ["*"]`, or the profile's `tools_allow`; without one, an entry's own list is kept, less any denied tools
   (Copilot CLI's reference marks `tools` required). Copilot CLI documents `$VAR`, `${VAR}` and
   `${VAR:-default}` in `env` and expansion in `headers`, and VS Code `${env:VAR}` in `command`,
   `args`, `env` and `headers`; neither says references expand in `url` or `cwd`, so kitbag

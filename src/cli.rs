@@ -1248,7 +1248,7 @@ fn cmd_capture(
             if !prune {
                 uncaptured_items = profile_io::keep_uncaptured_items(&mut r.profile, old);
             }
-            crate::tool_filter::keep(&mut r.profile, old);
+            crate::tool_filter::keep(&mut r.profile, old, &r.filters);
             let kept = profile_io::keep_targeting(&mut r.profile, old);
             let uncaptured = if prune {
                 old.mcp_servers

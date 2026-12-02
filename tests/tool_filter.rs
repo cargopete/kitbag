@@ -222,8 +222,9 @@ fn recapture_keeps_what_a_tool_cannot_hold() {
     let env = sb.env(Scope::User);
     let prof = profile(&["get_issue", "list_*"], &["delete_*", "rm"]);
     apply(&sb, &prof, &["codex"], &env);
-    let mut new = capture(&["codex"], &env).profile;
-    kitbag::tool_filter::keep(&mut new, &prof);
+    let r = capture(&["codex"], &env);
+    let mut new = r.profile;
+    kitbag::tool_filter::keep(&mut new, &prof, &r.filters);
     assert_eq!(
         new.mcp_servers["github"].tools_allow,
         ["get_issue", "list_*"]
@@ -232,6 +233,42 @@ fn recapture_keeps_what_a_tool_cannot_hold() {
     let dir = sb.path("profile");
     profile_io::save(&new, &dir, false).unwrap();
     assert_eq!(profile_io::load(&dir).unwrap().mcp_servers, new.mcp_servers);
+}
+
+/// Apply `prof` to codex, drop `delete_repo` from its allow list by hand, then
+/// `capture --force` over the profile.
+fn recapture_after_removal(allow: &[&str]) -> Vec<String> {
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    let prof = profile(allow, &[]);
+    let dir = sb.path("profile");
+    profile_io::save(&prof, &dir, false).unwrap();
+    apply(&sb, &prof, &["codex"], &env);
+    let file = sb.path("home/.codex/config.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains(r#", "delete_repo""#), "{text}");
+    std::fs::write(&file, text.replace(r#", "delete_repo""#, "")).unwrap();
+    sb.cli()
+        .args(["capture", "--from", "codex", "--force", "-o"])
+        .arg(&dir)
+        .assert()
+        .success();
+    profile_io::load(&dir).unwrap().mcp_servers["github"]
+        .tools_allow
+        .clone()
+}
+
+#[test]
+fn recapture_keeps_an_exact_removal() {
+    assert_eq!(
+        recapture_after_removal(&["get_issue", "delete_repo"]),
+        ["get_issue"]
+    );
+    // A glob the tool never held does not bring the removed name back.
+    assert_eq!(
+        recapture_after_removal(&["get_issue", "delete_repo", "list_*"]),
+        ["get_issue"]
+    );
 }
 
 #[test]
@@ -263,4 +300,250 @@ fn list_targets_shows_support() {
     };
     assert_eq!(of("codex"), "allow,deny");
     assert_eq!(of("cursor"), "-");
+}
+
+/// Recapture `prof` after applying it to `tools`.
+fn recaptured(prof: &Profile, tools: &[&str]) -> McpServer {
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    apply(&sb, prof, tools, &env);
+    let r = capture(tools, &env);
+    let mut new = r.profile;
+    kitbag::tool_filter::keep(&mut new, prof, &r.filters);
+    new.mcp_servers["github"].clone()
+}
+
+#[test]
+fn recapture_restores_only_what_the_tools_cannot_hold() {
+    let globbed = profile(&["get_issue", "list_*"], &[]);
+    for tools in [
+        &["codex"][..],
+        &["copilot"],
+        &["roo"],
+        &["codex", "hermes"],
+        &["hermes", "codex"],
+    ] {
+        assert_eq!(
+            recaptured(&globbed, tools).tools_allow,
+            ["get_issue", "list_*"],
+            "{tools:?}"
+        );
+    }
+    // Only globs: nothing is written, so nothing is captured.
+    assert_eq!(
+        recaptured(&profile(&["list_*"], &[]), &["codex"]).tools_allow,
+        ["list_*"]
+    );
+    // Taken out because it is denied, which is not a removal.
+    let pruned = profile(&["get_issue", "delete_repo"], &["delete_repo"]);
+    assert_eq!(
+        recaptured(&pruned, &["copilot"]).tools_allow,
+        ["get_issue", "delete_repo"]
+    );
+}
+
+#[test]
+fn a_removal_in_one_of_two_tools_is_not_explained_by_the_other() {
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    let prof = profile(&["get_issue", "list_*"], &[]);
+    apply(&sb, &prof, &["codex", "hermes"], &env);
+    let file = sb.path("home/.hermes/config.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains(r#", "list_*""#), "{text}");
+    std::fs::write(&file, text.replace(r#", "list_*""#, "")).unwrap();
+    let r = capture(&["codex", "hermes"], &env);
+    let mut new = r.profile;
+    kitbag::tool_filter::keep(&mut new, &prof, &r.filters);
+    assert_eq!(new.mcp_servers["github"].tools_allow, ["get_issue"]);
+}
+
+/// Write `file` (under the sandbox) holding a `github` entry.
+fn seed(sb: &Sandbox, file: &str, text: &str) {
+    let path = sb.path(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+const COPILOT_FILE: &str = "home/.copilot/mcp-config.json";
+
+fn copilot_entry(tools: &str) -> String {
+    format!(
+        r#"{{"mcpServers": {{"github": {{"type": "stdio", "command": "npx", "args": ["-y", "server-github"], "tools": {tools}}}}}}}"#
+    )
+}
+
+#[test]
+fn adding_to_an_empty_allow_list_is_said() {
+    for (target, file, text) in [
+        ("copilot", COPILOT_FILE, copilot_entry("[]")),
+        (
+            "hermes",
+            "home/.hermes/config.yaml",
+            "mcp_servers:\n  github:\n    command: \"npx\"\n    args: [\"-y\", \"server-github\"]\n    tools:\n      include: []\n".to_string(),
+        ),
+    ] {
+        let sb = Sandbox::empty();
+        seed(&sb, file, &text);
+        let p = plan(&profile(&["a"], &[]), &[target], &sb.env(Scope::User));
+        let said = lines(&p, target);
+        assert!(
+            said.iter().any(|l| l.ends_with(
+                "replaces the allow list the entry had (none) with the profile's ('a')"
+            )),
+            "{target}: {said:?}"
+        );
+    }
+}
+
+#[test]
+fn copilot_deny_only_takes_the_tool_out_of_the_entrys_list() {
+    for (before, after, count) in [
+        (r#"["a", "delete_repo"]"#, json!(["a"]), 1),
+        (r#"["delete_repo"]"#, json!([]), 1),
+        (r#"["a"]"#, json!(["a"]), 0),
+        ("[]", json!([]), 0),
+    ] {
+        let sb = Sandbox::empty();
+        let env = sb.env(Scope::User);
+        seed(&sb, COPILOT_FILE, &copilot_entry(before));
+        let prof = profile(&[], &["delete_repo"]);
+        let p = apply(&sb, &prof, &["copilot"], &env);
+        let s = &sb.json(COPILOT_FILE)["mcpServers"]["github"];
+        assert_eq!(s["tools"], after, "{before}");
+        let said = lines(&p, "copilot");
+        assert_eq!(said.len(), count, "{before}: {said:?}");
+        assert!(
+            said.iter()
+                .all(|l| l.ends_with("takes denied tools out of the entry's own allow list")),
+            "{said:?}"
+        );
+        assert!(plan(&prof, &["copilot"], &env).changes.is_empty());
+    }
+}
+
+/// The plan has a line for `target` containing `what` that says the tool is
+/// left more permissive.
+#[track_caller]
+fn says_looser(p: &Plan, target: &str, what: &str) {
+    let said = lines(p, target);
+    assert!(
+        said.iter().any(|l| l.contains(what)
+            && l.ends_with("tools stay more permissive than the profile")),
+        "{target}: {what}: {said:?}"
+    );
+}
+
+fn planned_for(prof: &Profile, target: &str, scope: Scope) -> Plan {
+    let sb = Sandbox::empty();
+    plan(prof, &[target], &sb.env(scope))
+}
+
+#[test]
+fn looser_unsupported_targets() {
+    for target in [
+        "cursor",
+        "claude-desktop",
+        "opencode",
+        "grok-build",
+        "windsurf",
+        "zed",
+        "amp",
+        "cline",
+        "continue",
+    ] {
+        let p = planned_for(&both(), target, Scope::User);
+        says_looser(&p, target, "NO tool restriction");
+    }
+}
+
+#[test]
+fn looser_copilot_project_scope() {
+    let p = planned_for(&both(), "copilot", Scope::Project);
+    says_looser(&p, "copilot", "NO tool restriction");
+}
+
+#[test]
+fn looser_claude_code_server_name() {
+    let mut prof = both();
+    let s = prof.mcp_servers.remove("github").unwrap();
+    prof.mcp_servers.insert("git__hub".into(), s);
+    let p = planned_for(&prof, "claude-code", Scope::User);
+    says_looser(&p, "claude-code", "NO tool restriction");
+}
+
+#[test]
+fn looser_no_allow_list() {
+    for target in ["claude-code", "roo"] {
+        let p = planned_for(&profile(&["a"], &[]), target, Scope::User);
+        says_looser(&p, target, "no documented allow list");
+    }
+}
+
+#[test]
+fn looser_allow_list_of_globs_only() {
+    for target in ["codex", "gemini-cli", "antigravity", "copilot"] {
+        let p = planned_for(&profile(&["get_*"], &[]), target, Scope::User);
+        says_looser(&p, target, "tools_allow ('get_*') is not written");
+    }
+}
+
+#[test]
+fn looser_deny_globs() {
+    for target in ["codex", "gemini-cli", "antigravity", "roo"] {
+        let p = planned_for(&profile(&[], &["delete_*"]), target, Scope::User);
+        says_looser(&p, target, "can't express 'delete_*' in tools_deny");
+    }
+    let p = planned_for(&profile(&[], &["get_?"]), "claude-code", Scope::User);
+    says_looser(&p, "claude-code", "can't express 'get_?' in tools_deny");
+}
+
+#[test]
+fn looser_copilot_deny_without_allow_list() {
+    let prof = profile(&[], &["delete_repo"]);
+    let p = planned_for(&prof, "copilot", Scope::User);
+    says_looser(&p, "copilot", "no documented deny list");
+    // The entry allows everything.
+    let sb = Sandbox::empty();
+    seed(&sb, COPILOT_FILE, &copilot_entry(r#"["*"]"#));
+    let p = plan(&prof, &["copilot"], &sb.env(Scope::User));
+    says_looser(&p, "copilot", "no documented deny list");
+    // --no-overwrite keeps the denied tool in the entry's list.
+    let sb = Sandbox::empty();
+    seed(&sb, COPILOT_FILE, &copilot_entry(r#"["delete_repo"]"#));
+    let mut o = opts(&prof);
+    o.overwrite = false;
+    let env = sb.env(Scope::User);
+    let p = kitbag::engine::plan(&prof, &targets(&["copilot"]), &env, &o).unwrap();
+    says_looser(&p, "copilot", "no documented deny list");
+    assert!(p.changes.is_empty());
+}
+
+#[test]
+fn looser_maybe_when_every_allowed_tool_is_denied() {
+    let ends = "tools may stay more permissive than the profile";
+    let p = planned_for(&profile(&["a"], &["a"]), "antigravity", Scope::User);
+    let said = lines(&p, "antigravity");
+    assert!(
+        said.iter()
+            .any(|l| l.contains("every tool in tools_allow") && l.ends_with(ends)),
+        "{said:?}"
+    );
+    let sb = Sandbox::empty();
+    seed(
+        &sb,
+        "home/.gemini/config/mcp_config.json",
+        r#"{"mcpServers": {"github": {"command": "npx", "args": ["-y", "server-github"], "enabledTools": ["a"]}}}"#,
+    );
+    let p = plan(
+        &profile(&[], &["a"]),
+        &["antigravity"],
+        &sb.env(Scope::User),
+    );
+    let said = lines(&p, "antigravity");
+    assert!(
+        said.iter()
+            .any(|l| l.contains("every allowed tool") && l.ends_with(ends)),
+        "{said:?}"
+    );
 }

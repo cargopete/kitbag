@@ -22,6 +22,8 @@ pub struct CaptureResult {
     pub notes: Vec<Note>,
     pub redactions: Vec<Redaction>,
     pub sources: Vec<PathBuf>,
+    /// Per server, the tool filters as each tool had them.
+    pub filters: BTreeMap<String, crate::tool_filter::Gathered>,
 }
 
 fn note(level: Level, target: &str, message: String) -> Note {
@@ -46,7 +48,6 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
     let mut failures = Vec::new();
     let mut read = 0;
     // Per server, the tools that have it on and those that keep it off.
-    let mut filters: BTreeMap<String, crate::tool_filter::Gathered> = Default::default();
     let mut off_state: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     for a in targets {
         if !a.scopes().contains(&env.scope) {
@@ -89,7 +90,12 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
         let merged = &mut out.profile;
         for (n, mut s) in c.profile.mcp_servers {
             // Tool filters are gathered across tools: most hold only part.
-            if !filters.entry(n.clone()).or_default().take(&mut s) {
+            if !out
+                .filters
+                .entry(n.clone())
+                .or_default()
+                .take(a.id(), &mut s)
+            {
                 out.notes.push(note(
                     Level::Warn,
                     a.id(),
@@ -245,8 +251,8 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
                 .collect::<String>()
         );
     }
-    for (n, g) in filters {
-        if let Some(server) = out.profile.mcp_servers.get_mut(&n) {
+    for (n, g) in &out.filters {
+        if let Some(server) = out.profile.mcp_servers.get_mut(n) {
             g.put(server);
         }
     }

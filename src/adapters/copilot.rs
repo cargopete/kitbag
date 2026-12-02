@@ -909,7 +909,9 @@ fn apply_user_servers(
         if !keeps_tools {
             def.insert("tools".into(), json!(["*"]));
         }
-        crate::tool_filter::write(work, ID, name, &s, &mut def);
+        let own = existing.get(name.as_str()).filter(|_| keeps_tools);
+        let own = crate::tool_filter::own_list(own, &s, opts.overwrite);
+        crate::tool_filter::write_over(work, ID, name, &s, &mut def, own.as_deref());
         servers.push((name.clone(), Value::Object(def)));
     }
     // Copilot CLI's `disabledMcpServers` (in its settings.json) lists servers
