@@ -480,7 +480,12 @@ fn deny_tools(work: &mut Work, profile: &Profile, opts: &ApplyOptions, path: &Pa
             continue;
         }
         let Some(server) = tool_filter::claude_server(name) else {
-            tool_filter::note_unsupported(work, ID, name, s);
+            work.warn(
+                ID,
+                format!(
+                    "MCP server '{name}': tool filter unsupported: no claude-code deny rule is written for this server name (only letters, digits, '-', '.' and '_', without '__' or a final '_'); the server is written with NO tool restriction from the profile; tools stay more permissive than the profile"
+                ),
+            );
             continue;
         };
         let t = tool_filter::translate(ID, tool_filter::dialect(ID).expect("claude"), s);

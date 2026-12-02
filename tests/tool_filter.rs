@@ -574,6 +574,105 @@ fn looser_claude_code_server_name() {
 }
 
 #[test]
+fn looser_claude_code_server_name_it_renames() {
+    for name in ["my server", "me@host"] {
+        let mut prof = both();
+        let s = prof.mcp_servers.remove("github").unwrap();
+        prof.mcp_servers.insert(name.into(), s);
+        let sb = Sandbox::empty();
+        let p = apply(&sb, &prof, &["claude-code"], &sb.env(Scope::User));
+        says_looser(&p, "claude-code", &format!("MCP server '{name}'"));
+        says_looser(&p, "claude-code", "NO tool restriction");
+        let settings = sb.path("home/.claude/settings.json");
+        let text = std::fs::read_to_string(settings).unwrap_or_default();
+        assert!(!text.contains("mcp__"), "{name}: {text}");
+    }
+}
+
+const HERMES_FILE: &str = "home/.hermes/config.yaml";
+const HERMES_NONE: &str = r#"["kitbag-allows-no-tools"]"#;
+
+/// Hermes releases up to v2026.8.19 read `include: []` as no filter.
+#[test]
+fn hermes_no_tools_is_never_an_empty_include() {
+    let prof = profile(&["a"], &["a"]);
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    let p = apply(&sb, &prof, &["hermes"], &env);
+    let said = lines(&p, "hermes");
+    assert!(
+        said.iter()
+            .any(|l| l.contains("MCP server 'github'")
+                && l.contains("no tool of the server is allowed")),
+        "{said:?}"
+    );
+    let text = sb.read(HERMES_FILE);
+    assert!(text.contains("kitbag-allows-no-tools"), "{text}");
+    assert!(!text.contains("include: []"), "{text}");
+    assert!(plan(&prof, &["hermes"], &env).changes.is_empty(), "{text}");
+    let back = capture(&["hermes"], &env).profile.mcp_servers["github"].clone();
+    assert!(back.tools_allow.is_empty(), "{:?}", back.tools_allow);
+    assert_eq!(back.tools_deny, ["a", "*"]);
+}
+
+#[test]
+fn hermes_no_tools_when_the_users_denial_empties_the_list() {
+    let sb = Sandbox::empty();
+    seed(
+        &sb,
+        HERMES_FILE,
+        "mcp_servers:\n  github:\n    command: npx\n    args: [-y, server-github]\n    tools:\n      exclude: [a]\n",
+    );
+    let env = sb.env(Scope::User);
+    let prof = profile(&["a"], &[]);
+    let p = apply(&sb, &prof, &["hermes"], &env);
+    let said = lines(&p, "hermes");
+    assert!(
+        said.iter()
+            .any(|l| l.contains("no tool of the server is allowed")),
+        "{said:?}"
+    );
+    let text = sb.read(HERMES_FILE);
+    assert!(text.contains("kitbag-allows-no-tools"), "{text}");
+    assert!(plan(&prof, &["hermes"], &env).changes.is_empty(), "{text}");
+}
+
+#[test]
+fn hermes_adding_to_no_tools_is_said() {
+    let sb = Sandbox::empty();
+    seed(
+        &sb,
+        HERMES_FILE,
+        &format!(
+            "mcp_servers:\n  github:\n    command: npx\n    args: [-y, server-github]\n    tools:\n      include: {HERMES_NONE}\n"
+        ),
+    );
+    let p = plan(&profile(&["a"], &[]), &["hermes"], &sb.env(Scope::User));
+    let said = lines(&p, "hermes");
+    assert!(
+        said.iter()
+            .any(|l| l.contains("replaces the allow list the entry had (none)")),
+        "{said:?}"
+    );
+}
+
+/// Hermes releases up to v2026.7.20 match filter entries literally.
+#[test]
+fn looser_maybe_hermes_deny_glob() {
+    let p = planned_for(&profile(&[], &["delete_*"]), "hermes", Scope::User);
+    let said = lines(&p, "hermes");
+    assert!(
+        said.iter().any(|l| l.contains("MCP server 'github'")
+            && l.contains("'delete_*' in tools_deny")
+            && l.contains("v2026.7.20")
+            && l.ends_with("tools may stay more permissive than the profile")),
+        "{said:?}"
+    );
+    let p = planned_for(&profile(&["a"], &["delete_*"]), "hermes", Scope::User);
+    assert!(lines(&p, "hermes").is_empty());
+}
+
+#[test]
 fn looser_no_allow_list() {
     for target in ["claude-code", "roo"] {
         let p = planned_for(&profile(&["a"], &[]), target, Scope::User);

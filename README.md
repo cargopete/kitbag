@@ -348,7 +348,7 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 | `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs (`*` in `tools_deny` is written as `includeTools: []`: no tools) |
 | `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it. Nor do they say what an empty list does: `*` in `tools_deny` with no exact `tools_allow` is written as `enabledTools: []`, and the plan says to check it |
 | `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` (other than `*`, written as `[]`: no tools) when neither the profile nor the entry has an allow list to take it out of; project scope |
-| `hermes` | `tools.include`, `tools.exclude` ([docs](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference)) | nothing; `include` wins there, so denied tools are also taken out of it |
+| `hermes` | `tools.include`, `tools.exclude` ([docs](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference)) | nothing; `include` wins there, so denied tools are also taken out of it. If none is left, `include: [kitbag-allows-no-tools]` (a name no tool has) is written, never `[]`, which Hermes up to v2026.8.19 reads as no filter ([v2026.8.27](https://github.com/NousResearch/hermes-agent/tree/v2026.8.27) reads it as no tools) |
 | `roo` | `disabledTools` ([docs](https://roocodeinc.github.io/Roo-Code/features/mcp/using-mcp-in-roo)) | `tools_allow`; globs |
 | `cursor` | none: the [docs page](https://cursor.com/docs/context/mcp) redirected to one with no per-tool key | both lists |
 | `grok-build` | none: no per-tool key on [its page](https://docs.grok.com/build/features/mcp-servers) | both lists |
@@ -367,6 +367,8 @@ server is still written and the plan says so; use `disabled_on` if that is not a
 - `copilot` at project scope (`.mcp.json`): no tool restriction.
 - `claude-code` and `roo` have no allow list: every tool not denied stays available.
 - `claude-code` with a server name containing `__` or ending in `_`: no tool restriction.
+- A deny glob on `hermes` with no allow list, on Hermes up to v2026.7.20: it is matched literally,
+  so nothing is denied. The plan says so.
 - A deny glob on `codex`, `gemini-cli`, `antigravity` or `roo` (on `claude-code`, a deny entry
   with `?`, `(` or `)`): the tools it matches are not denied. A lone `*` is the exception on the
   first three, as in the table.

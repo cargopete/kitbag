@@ -1,6 +1,7 @@
 //! Portable MCP tool allow / deny lists (`tools_allow` / `tools_deny`), and
 //! each tool's own spelling of them.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
@@ -13,6 +14,11 @@ use crate::model::{McpServer, Profile};
 const LOOSER: &str = "tools stay more permissive than the profile";
 const MAYBE_LOOSER: &str = "tools may stay more permissive than the profile";
 const TAKES_OWN: &str = "takes denied tools out of the entry's own allow list";
+
+/// Written for Hermes in place of `include: []`, which releases up to
+/// v2026.8.19 read as no filter. No tool has this name.
+const HERMES_NONE: &str = "kitbag-allows-no-tools";
+const NO_TOOLS: &str = "no tool of the server is allowed";
 
 /// Where a tool keeps the two lists, as its documentation (one page each,
 /// checked 2026-12-02) shows them. A tool with no [`Dialect`] has no key kitbag
@@ -193,6 +199,11 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
                             ));
                         }
                         ok = left;
+                        if ok.is_empty() && target == "hermes" {
+                            t.problems.push(format!(
+                                "tools_deny covers all of tools_allow, so {NO_TOOLS}; written as include: ['{HERMES_NONE}'], since Hermes releases up to v2026.8.19 read an empty list as no filter"
+                            ));
+                        }
                     }
                 }
                 t.allow = Some(ok);
@@ -256,6 +267,16 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
             }
         }
     }
+    // With an include list written, Hermes never reads exclude.
+    if target == "hermes" && t.allow.is_none() {
+        let globs: Vec<String> = t.deny.iter().filter(|p| is_glob(p)).cloned().collect();
+        if !globs.is_empty() {
+            t.problems.push(format!(
+                "{} in tools_deny needs a Hermes release after v2026.7.20; older ones match it literally and deny nothing; {MAYBE_LOOSER}",
+                quoted(&globs)
+            ));
+        }
+    }
     t
 }
 
@@ -291,6 +312,30 @@ fn get<'v>(def: &'v Map<String, Value>, path: &[&str]) -> Option<&'v Value> {
         [key] => def.get(*key),
         [table, key] => def.get(*table)?.get(*key),
         _ => None,
+    }
+}
+
+/// The allow list at `path`, `Some([])` meaning no tool.
+fn allow_list<'v>(
+    target: &str,
+    def: &'v Map<String, Value>,
+    path: &[&str],
+) -> Option<Cow<'v, [Value]>> {
+    let a = get(def, path)?.as_array()?;
+    Some(
+        if target == "hermes" && a.iter().any(|t| t == HERMES_NONE) {
+            a.iter().filter(|t| *t != HERMES_NONE).cloned().collect()
+        } else {
+            Cow::Borrowed(a.as_slice())
+        },
+    )
+}
+
+fn set_allow(target: &str, def: &mut Map<String, Value>, path: &[&str], list: &[String]) {
+    if target == "hermes" && list.is_empty() {
+        set(def, path, &[HERMES_NONE.to_string()]);
+    } else {
+        set(def, path, list);
     }
 }
 
@@ -332,7 +377,7 @@ pub fn write_over(
         work.warn(target, format!("MCP server '{name}': tool filter {p}"));
     }
     if let (Some(path), Some(allow)) = (d.allow, &t.allow) {
-        set(def, path, allow);
+        set_allow(target, def, path, allow);
     }
     if let Some(path) = d.deny.filter(|_| !t.deny.is_empty()) {
         set(def, path, &t.deny);
@@ -368,12 +413,12 @@ pub fn fold(target: &str, cur: &Map<String, Value>, want: &mut Map<String, Value
         }
     }
     let Some(path) = d.allow else { return said };
-    let old = string_list(get(cur, path));
-    let new = get(want, path).map(|v| string_list(Some(v)));
+    let strings = |a: Cow<[Value]>| string_list(Some(&Value::Array(a.into_owned())));
+    let had = allow_list(target, cur, path);
     // `[]` is no tools, so adding to it widens too.
-    let none = get(cur, path)
-        .and_then(Value::as_array)
-        .is_some_and(Vec::is_empty);
+    let none = had.as_ref().is_some_and(|a| a.is_empty());
+    let old = had.map(strings).unwrap_or_default();
+    let new = allow_list(target, want, path).map(strings);
     if let Some(new) = &new
         && (none || !old.is_empty())
         && old != ["*"]
@@ -398,8 +443,12 @@ pub fn fold(target: &str, cur: &Map<String, Value>, want: &mut Map<String, Value
             .collect();
         if left.len() < allow.len() {
             if !left.is_empty() || target == "hermes" {
-                said.push("takes denied tools out of the allow list".to_string());
-                set(want, path, &left);
+                said.push(if left.is_empty() {
+                    format!("takes denied tools out of the allow list, so {NO_TOOLS}")
+                } else {
+                    "takes denied tools out of the allow list".to_string()
+                });
+                set_allow(target, want, path, &left);
             } else {
                 said.push(format!(
                     "unsupported: every allowed tool is also denied and {target}'s docs don't say which list wins; check it in the tool, since {MAYBE_LOOSER}"
@@ -419,9 +468,9 @@ pub fn read(target: &str, def: &Map<String, Value>, s: &mut McpServer) {
         s.tools_deny = string_list(get(def, path));
     }
     if let Some(path) = d.allow
-        && let Some(Value::Array(a)) = get(def, path)
+        && let Some(a) = allow_list(target, def, path)
     {
-        let list = string_list(get(def, path));
+        let list = string_list(Some(&Value::Array(a.to_vec())));
         // `[]` is no tools: stated by the Codex and Gemini CLI source, and the
         // stricter reading where unconfirmed (Antigravity).
         if a.is_empty() {
@@ -433,9 +482,11 @@ pub fn read(target: &str, def: &Map<String, Value>, s: &mut McpServer) {
 }
 
 /// The server segment of a Claude Code `mcp__<server>__<tool>` rule. `None`
-/// when the name would make a rule cover other servers too, or none.
+/// when the name would make a rule cover other servers too, or none: Claude
+/// Code renames characters such as spaces in its tool names.
 pub fn claude_server(name: &str) -> Option<String> {
-    if name.contains("__") || name.ends_with('_') {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_-.".contains(c);
+    if !name.chars().all(plain) || name.contains("__") || name.ends_with('_') {
         return None;
     }
     Some(name.replace('.', "_"))
