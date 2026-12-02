@@ -2317,6 +2317,7 @@ aren't confirmed in official docs), and any conversion between tools.
 | `kitbag sessions export --from claude-code\|codex -o DIR [--project DIR] [--no-redact] [--force] [--encrypt [--secrets-passphrase-file PATH \| --secrets-recipient KEY]]` | Copy one tool's saved conversations into a local directory, secrets redacted; see [Sessions](#sessions-saved-conversations) |
 | `kitbag sessions import --to claude-code\|codex DIR [--force] [--secrets-passphrase-file PATH \| --secrets-identity PATH]` | Put an export back into the same tool's own session directory; starts nothing |
 | `kitbag list-targets [--json]` | Targets, what they support, which are detected, file locations |
+| `kitbag completions <SHELL>` | Print a completion script for bash, zsh, fish, powershell or elvish ([setup](#install)) |
 
 Common options:
 
@@ -2386,6 +2387,17 @@ without them.
   `curl -fsSL https://github.com/cargopete/kitbag/releases/download/vX.Y.Z/install.sh | sh`.
 
 Building needs Rust 1.88 or newer.
+
+Shell completions: `kitbag completions bash|zsh|fish|powershell|elvish` prints the script,
+with target ids after `--to` and `--from` (the first id of a comma list).
+
+```sh
+eval "$(kitbag completions bash)"                                # in ~/.bashrc
+kitbag completions zsh > ~/.zfunc/_kitbag                        # with fpath+=~/.zfunc before compinit
+kitbag completions fish > ~/.config/fish/completions/kitbag.fish
+kitbag completions powershell | Out-String | Invoke-Expression   # in $PROFILE
+eval (kitbag completions elvish | slurp)                         # in rc.elv
+```
 
 ## Adding an adapter
 
