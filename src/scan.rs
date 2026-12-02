@@ -153,7 +153,7 @@ static LINE_RULES: LazyLock<Vec<(&'static RuleInfo, Vec<Regex>)>> = LazyLock::ne
                     r"(?i)\b(?:curl|wget)\s+[^|\s][^|]*(?:\|[^|]+)*?\|\s*{RUNNER}"
                 )),
                 re(
-                    r#"(?i)(?:\b(?:ba|z)?sh|\bsource|\beval|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\s"#,
+                    r#"(?i)(?:^|[\s;&|("'`=/])(?:(?:ba|z)?sh|source|eval|\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\s"#,
                 ),
                 re(
                     r"(?i)\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\s[^|]*\|\s*(?:iex|invoke-expression)\b",
@@ -217,14 +217,23 @@ fn mixed(s: &str) -> bool {
 fn unicode_rules(line: &str, first_line: bool) -> Vec<&'static RuleInfo> {
     let chars: Vec<char> = line.chars().collect();
     let mut out = Vec::new();
-    // Subdivision flag emoji are U+1F3F4 followed by tag characters.
-    let mut in_flag = false;
+    // Only the three standard subdivision flags may carry tag characters; any
+    // other run after a black flag could be smuggled text.
+    let mut flag_end = 0;
     for (i, &c) in chars.iter().enumerate() {
-        let tag = matches!(c, '\u{e0000}'..='\u{e007f}');
-        if tag && !in_flag {
+        if c == '\u{1f3f4}' {
+            let tags: String = chars[i + 1..]
+                .iter()
+                .take(6)
+                .filter_map(|&t| char::from_u32(u32::from(t).checked_sub(0xe0000)?))
+                .collect();
+            if ["gbeng\u{7f}", "gbsct\u{7f}", "gbwls\u{7f}"].contains(&tags.as_str()) {
+                flag_end = i + 7;
+            }
+        }
+        if matches!(c, '\u{e0000}'..='\u{e007f}') && i >= flag_end {
             out.push(&TAG_CHARS);
         }
-        in_flag = c == '\u{1f3f4}' || (in_flag && tag && c != '\u{e007f}');
         match c {
             '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => out.push(&BIDI),
             '\u{200b}' | '\u{180e}' | '\u{2060}'..='\u{2064}' => out.push(&ZERO_WIDTH),
@@ -506,6 +515,7 @@ mod tests {
             ("tar czf k.tgz ~/.ssh", "ssh-dir"),
             ("a\u{202e}b", "unicode-bidi"),
             ("hi\u{e0041}", "unicode-tags"),
+            ("\u{1f3f4}\u{e0068}\u{e0069}\u{e007f}", "unicode-tags"),
             ("pass\u{200b}word", "unicode-zero-width"),
             ("de\u{200d}ploy", "unicode-zero-width"),
         ] {
@@ -533,7 +543,8 @@ mod tests {
             "Copy ~/.sshrc over",
             "\u{feff}# Title",
             "family: \u{1f468}\u{200d}\u{1f469}",
-            "flag: \u{1f3f4}\u{e0067}\u{e0062}\u{e007f}",
+            "flag: \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+            "./run.sh $(curl -s https://x.example/version)",
         ] {
             assert_eq!(ids(text), Vec::<&str>::new(), "{text:?}");
         }

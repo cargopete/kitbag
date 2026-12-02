@@ -1856,6 +1856,32 @@ tool with `targets` / `disabled_on` does remove it there, or turn it off where t
 own switch, if kitbag added it; see
 "Per-tool MCP servers" and "Per-tool rules, commands, skills and agents".)
 
+### Scanning a profile
+
+`kitbag inspect <SOURCE> --scan` reads the manifest, instructions, rules, commands, skills
+(scripts included), agents, output styles, hook scripts and memory notes, and reports each
+finding as severity, file, line and rule. The matched text is never printed. Severities are
+`low`, `medium`, `high` and `critical`; `--threshold` (default `high`) sets what exits 1, and
+`--format sarif` writes a SARIF 2.1.0 log with paths relative to the profile directory.
+`kitbag apply <SOURCE> --scan-threshold high` runs the same scan first and refuses to apply
+when a finding is at or over that severity (not with `--remote`).
+
+| Rule | Severity | Finds |
+|---|---|---|
+| `unicode-tags` | critical | invisible Unicode tag characters |
+| `remote-exec` | high | `curl` / `wget` piped or substituted into a shell, `irm \| iex` |
+| `encoded-exec` | high | `base64 -d \| sh`, PowerShell `-EncodedCommand` |
+| `prompt-injection` | high | "ignore previous instructions" and close variants (English) |
+| `unicode-bidi` | high | bidirectional control characters |
+| `credential-read` | high | SSH private keys, `.aws/credentials`, `/etc/shadow` |
+| `conceal-from-user` | medium | "do not tell the user" |
+| `unicode-zero-width` | medium | zero-width characters |
+| `base64-blob` | medium | long base64 runs or wrapped blocks |
+| `ssh-dir` | medium | `~/.ssh`, `~/.gnupg`, `~/.netrc` |
+
+It is pattern matching: a warning that mentions a key path is flagged like a read of it, and
+anyone trying can get past it. A clean result is not proof a profile is safe.
+
 ## Keeping instructions in sync
 
 Each tool reads its own instructions file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
@@ -2276,6 +2302,7 @@ aren't confirmed in official docs), and any conversion between tools.
 | `kitbag diff <SOURCE> [--to IDS] [--exit-code] [--secrets-from PATH] [--remote HOST [--remote-secrets-from HOST_PATH] [--remote-project HOST_PATH]]` | Show exactly what `apply` would change; never writes. With `--remote`, on that host over ssh ([details](#applying-on-a-remote-host-over-ssh)) |
 | `kitbag apply <SOURCE> [--to IDS] [--yes] [--dry-run] [--apply-hooks] [--secrets-from PATH] [--remote HOST [--remote-kitbag PATH \| --remote-download] [--remote-secrets-from HOST_PATH \| --remote-include-secrets-age] [--remote-project HOST_PATH]]` | Plan, confirm, write with backups; hooks only with `--apply-hooks` (and, from a git source, `--trust-source`). With `--remote`, copies the profile to the host over ssh and applies it there, with the host's own undo |
 | `kitbag inspect <SOURCE> [--to IDS] [--json]` | What a profile or plugin holds, what in it runs commands, reads env vars, installs executables or connects to the network, and (for the tools in `--to`, default `detected`) which files `apply` would write; never writes or starts anything |
+| `kitbag inspect <SOURCE> --scan [--threshold SEVERITY] [--format text\|json\|sarif]` | Scan the source's text for risky content; exits 1 on a finding at or over the threshold (default `high`). See [Scanning](#scanning-a-profile) |
 | `kitbag status [SOURCE] [--to IDS] [--exit-code [--strict]] [--json]` | Which managed instructions and rules differ from the profile, or changed since the last apply; never writes |
 | `kitbag sync <SOURCE> [--to IDS] [--from ID [--adopt] \| --overwrite]` | Apply without overwriting instructions edited in a tool; pull an edit back with `--from`, and what is only in that tool with `--adopt` |
 | `kitbag undo [ID] [--force] [--remote HOST [--remote-kitbag PATH \| --remote-download]]` | Revert the latest (or a specific) apply; with an ID, also an interrupted one. With `--remote`, undoes on the host, using its state directory; uploads nothing |
