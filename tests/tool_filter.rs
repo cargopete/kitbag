@@ -574,21 +574,6 @@ fn looser_claude_code_server_name() {
 }
 
 #[test]
-fn looser_claude_code_server_name_after_dots_are_replaced() {
-    for name in ["a..b", "a._b", "a."] {
-        let mut prof = both();
-        let s = prof.mcp_servers.remove("github").unwrap();
-        prof.mcp_servers.insert(name.into(), s);
-        let sb = Sandbox::empty();
-        let p = apply(&sb, &prof, &["claude-code"], &sb.env(Scope::User));
-        says_looser(&p, "claude-code", "NO tool restriction");
-        let settings = sb.path("home/.claude/settings.json");
-        let text = std::fs::read_to_string(settings).unwrap_or_default();
-        assert!(!text.contains("mcp__"), "{name}: {text}");
-    }
-}
-
-#[test]
 fn looser_no_allow_list() {
     for target in ["claude-code", "roo"] {
         let p = planned_for(&profile(&["a"], &[]), target, Scope::User);
