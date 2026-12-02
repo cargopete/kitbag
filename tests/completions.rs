@@ -192,7 +192,7 @@ foreach ($line in 'kitbag compl', 'kitbag apply --to curs', 'kitbag apply ./p --
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         [
