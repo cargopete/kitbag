@@ -104,6 +104,36 @@ fn sarif_and_json_reports() {
 }
 
 #[test]
+fn a_nul_byte_does_not_hide_characters_outside_binary_assets() {
+    let sb = Sandbox::empty();
+    let hidden = "a\u{e0041}b\u{202e}c\0\n";
+    for rel in [
+        "skills/setup/SKILL.md",
+        "skills/setup/run.sh",
+        "skills/setup/run",
+        "rules/style.mdc",
+    ] {
+        let body = format!("---\nname: setup\ndescription: x\n---\n{hidden}");
+        let mut files = vec![(rel, body.as_str())];
+        if rel.starts_with("skills/") && !rel.ends_with("SKILL.md") {
+            files.push(("skills/setup/SKILL.md", SKILL));
+        }
+        let dir = profile(&sb, &rel.replace('/', "-"), &files);
+        let (code, text) = run(&sb, &["inspect", "--scan"], &dir);
+        assert_eq!(code, 1, "{rel}: {text}");
+        assert!(text.contains(&format!("{rel}:5  unicode-tags")), "{text}");
+        assert!(text.contains(&format!("{rel}:5  unicode-bidi")), "{text}");
+    }
+    let files = [
+        ("skills/setup/SKILL.md", SKILL),
+        ("skills/setup/logo.PNG", hidden),
+    ];
+    let dir = profile(&sb, "asset", &files);
+    let (code, text) = run(&sb, &["inspect", "--scan", "--threshold", "low"], &dir);
+    assert_eq!(code, 0, "{text}");
+}
+
+#[test]
 fn commands_spelled_with_toml_escapes_are_found() {
     let sb = Sandbox::empty();
     let manifest = "kitbag = 1\nname = \"demo\"\n\n[mcp_servers.x]\ncommand = \"sh\"\n\
