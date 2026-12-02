@@ -178,8 +178,8 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
                 if d.prune {
                     let (gone, left): (Vec<_>, Vec<_>) =
                         ok.iter().cloned().partition(|a| denied(a, &s.tools_deny));
-                    // Only Copilot ("" for none) and Hermes read an empty list
-                    // as "no tools"; elsewhere both lists go in as written.
+                    // Antigravity's docs don't say what an empty list does, so
+                    // there both lists go in as written.
                     if left.is_empty() && !matches!(target, "copilot" | "hermes") {
                         t.problems.push(format!(
                             "unsupported: every tool in tools_allow is also denied and {target}'s docs don't say which list wins; check it in the tool, since {MAYBE_LOOSER}"
@@ -200,7 +200,30 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
         }
     }
     if !s.tools_deny.is_empty() {
-        if d.deny.is_some() {
+        // With no deny globs, an empty allow list is how to say no tools.
+        // Antigravity's is unconfirmed, so it doesn't replace a profile's list.
+        let none = !d.globs
+            && d.allow.is_some()
+            && s.tools_deny.iter().any(|d| d == "*")
+            && !(target == "antigravity" && t.allow.is_some());
+        if none {
+            if t.allow.is_none() {
+                // An unwritten glob allow list no longer leaves anything open.
+                t.problems.clear();
+                if own.is_some_and(|o| !o.is_empty()) {
+                    t.problems.push(TAKES_OWN.to_string());
+                }
+            }
+            if target == "antigravity" {
+                t.problems.push(format!(
+                    "unsupported: antigravity's docs don't say what an empty enabledTools list does; it is written to mean no tools, so check it in the tool, since {MAYBE_LOOSER}"
+                ));
+            }
+            t.allow = Some(Vec::new());
+            if d.deny.is_some() {
+                t.deny = split(&s.tools_deny).0;
+            }
+        } else if d.deny.is_some() {
             let (mut ok, mut bad) = split(&s.tools_deny);
             if target == "claude-code" {
                 let (b, o): (Vec<_>, Vec<_>) =
@@ -215,16 +238,6 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
                 ));
             }
             t.deny = ok;
-        } else if target == "copilot" && s.tools_deny.iter().any(|d| d == "*") {
-            // Copilot has no deny list; `[]` is how it says no tools.
-            if t.allow.is_none() {
-                // An unwritten glob allow list no longer leaves anything open.
-                t.problems.clear();
-                if own.is_some_and(|o| !o.is_empty()) {
-                    t.problems.push(TAKES_OWN.to_string());
-                }
-            }
-            t.allow = Some(Vec::new());
         } else if t.allow.is_none() {
             if let Some(own) = own {
                 let left: Vec<String> = own
@@ -357,11 +370,10 @@ pub fn fold(target: &str, cur: &Map<String, Value>, want: &mut Map<String, Value
     let Some(path) = d.allow else { return said };
     let old = string_list(get(cur, path));
     let new = get(want, path).map(|v| string_list(Some(v)));
-    // Copilot and Hermes read `[]` as no tools, so adding to it widens too.
-    let none = matches!(target, "copilot" | "hermes")
-        && get(cur, path)
-            .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty);
+    // `[]` is no tools, so adding to it widens too.
+    let none = get(cur, path)
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty);
     if let Some(new) = &new
         && (none || !old.is_empty())
         && old != ["*"]
@@ -410,7 +422,9 @@ pub fn read(target: &str, def: &Map<String, Value>, s: &mut McpServer) {
         && let Some(Value::Array(a)) = get(def, path)
     {
         let list = string_list(get(def, path));
-        if a.is_empty() && matches!(target, "copilot" | "hermes") {
+        // `[]` is no tools: stated by the Codex and Gemini CLI source, and the
+        // stricter reading where unconfirmed (Antigravity).
+        if a.is_empty() {
             union(&mut s.tools_deny, &["*".to_string()]);
         } else if !(target == "copilot" && list.iter().any(|t| t == "*")) {
             s.tools_allow = list;

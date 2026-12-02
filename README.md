@@ -344,9 +344,9 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 | Target | Written as | Not expressible (the plan says `unsupported`) |
 |---|---|---|
 | `claude-code` | `mcp__<server>__<tool>` rules in `permissions.deny` of `settings.json` ([docs](https://code.claude.com/docs/en/permissions)) | `tools_allow` (allow rules only skip the prompt); `?` globs; a server name containing `__` or ending in `_` |
-| `codex` | `enabled_tools`, `disabled_tools` ([docs](https://learn.chatgpt.com/docs/config-file/config-reference)) | globs |
-| `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs |
-| `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it |
+| `codex` | `enabled_tools`, `disabled_tools` ([docs](https://learn.chatgpt.com/docs/config-file/config-reference)) | globs (`*` in `tools_deny` is written as `enabled_tools = []`: no tools) |
+| `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs (`*` in `tools_deny` is written as `includeTools: []`: no tools) |
+| `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it. Nor do they say what an empty list does: `*` in `tools_deny` with no exact `tools_allow` is written as `enabledTools: []`, and the plan says to check it |
 | `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` (other than `*`, written as `[]`: no tools) when neither the profile nor the entry has an allow list to take it out of; project scope |
 | `hermes` | `tools.include`, `tools.exclude` ([docs](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference)) | nothing; `include` wins there, so denied tools are also taken out of it |
 | `roo` | `disabledTools` ([docs](https://roocodeinc.github.io/Roo-Code/features/mcp/using-mcp-in-roo)) | `tools_allow`; globs |
@@ -368,25 +368,26 @@ server is still written and the plan says so; use `disabled_on` if that is not a
 - `claude-code` and `roo` have no allow list: every tool not denied stays available.
 - `claude-code` with a server name containing `__` or ending in `_`: no tool restriction.
 - A deny glob on `codex`, `gemini-cli`, `antigravity` or `roo` (on `claude-code`, a deny entry
-  with `?`, `(` or `)`): the tools it matches are not denied.
+  with `?`, `(` or `)`): the tools it matches are not denied. A lone `*` is the exception on the
+  first three, as in the table.
 - `copilot` with `tools_deny` and no allow list in the profile or the entry (or one of `*`): the
   tools are not denied, unless `tools_deny` has `*`, which is written as `[]` (no tools). An
   entry's own list has the denied tools taken out; with `--no-overwrite` it is kept as it is.
 - An allow list of globs only, on `codex`, `gemini-cli`, `antigravity` or `copilot`: it is not
-  written (on `copilot` with `*` in `tools_deny`, `[]` is).
-- `antigravity` with every allowed tool also denied: its docs don't say which list wins, so
-  tools may stay more permissive.
+  written (with `*` in `tools_deny`, `[]` is).
+- `antigravity` with every allowed tool also denied, or with `enabledTools: []`: its docs don't
+  say which list wins or what an empty one does, so tools may stay more permissive.
 
 Where only some `tools_allow` entries are globs, the exact names are written (fewer tools than
 asked).
 
 Tools already denied in an entry stay denied. An allow list in the profile replaces the entry's,
-and the plan says so when that adds a tool (for `copilot` and `hermes`, adding to an empty list,
-which means no tools, counts). Removing a list from the profile does not remove it from a tool;
-edit the tool's file for that. `capture` reads the keys back. `capture --force` into an existing
-profile keeps its denied tools, and keeps its allow list when none was captured or the captured
-one differs only by what the tool cannot hold (a glob, a denied tool taken out); any other
-difference, such as a tool you removed, replaces it.
+and the plan says so when that adds a tool (adding to an empty list, which kitbag reads as no
+tools, counts). Removing a list from the profile does not remove it from a tool; edit the tool's
+file for that. `capture` reads the keys back. `capture --force` into an existing profile keeps
+its denied tools, and keeps its allow list when none was captured or the captured one differs
+only by what the tool cannot hold (a glob, a denied tool taken out); any other difference, such
+as a tool you removed, replaces it.
 
 The switch each tool has, from its own documentation (the entry stays and is marked, the
 plan lists it under "MCP servers turned off", and `status` reads it as in sync):

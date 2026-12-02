@@ -382,6 +382,9 @@ fn adding_to_an_empty_allow_list_is_said() {
             "home/.hermes/config.yaml",
             "mcp_servers:\n  github:\n    command: \"npx\"\n    args: [\"-y\", \"server-github\"]\n    tools:\n      include: []\n".to_string(),
         ),
+        ("codex", CODEX_FILE, codex_entry("[]")),
+        ("gemini-cli", GEMINI_FILE, json_entry("includeTools", "[]")),
+        ("antigravity", ANTIGRAVITY_FILE, json_entry("enabledTools", "[]")),
     ] {
         let sb = Sandbox::empty();
         seed(&sb, file, &text);
@@ -410,6 +413,88 @@ fn copilot_no_tools_survives_capture_into_a_fresh_home() {
     );
     assert!(lines(&p, "copilot").is_empty());
     assert!(plan(&prof, &["copilot"], &env).changes.is_empty());
+}
+
+const CODEX_FILE: &str = "home/.codex/config.toml";
+const GEMINI_FILE: &str = "home/.gemini/settings.json";
+const ANTIGRAVITY_FILE: &str = "home/.gemini/config/mcp_config.json";
+
+fn json_entry(key: &str, tools: &str) -> String {
+    format!(
+        r#"{{"mcpServers": {{"github": {{"command": "npx", "args": ["-y", "server-github"], "{key}": {tools}}}}}}}"#
+    )
+}
+
+fn codex_entry(tools: &str) -> String {
+    format!(
+        "[mcp_servers.github]\ncommand = \"npx\"\nargs = [\"-y\", \"server-github\"]\nenabled_tools = {tools}\n"
+    )
+}
+
+/// Capture an entry with an empty allow list and apply it to an empty home.
+fn no_tools_into_a_fresh_home(target: &str, file: &str, text: &str) -> (Sandbox, Plan) {
+    let from = Sandbox::empty();
+    seed(&from, file, text);
+    let prof = capture(&[target], &from.env(Scope::User)).profile;
+    assert_eq!(prof.mcp_servers["github"].tools_deny, ["*"], "{target}");
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    let p = apply(&sb, &prof, &[target], &env);
+    assert!(plan(&prof, &[target], &env).changes.is_empty(), "{target}");
+    (sb, p)
+}
+
+#[test]
+fn codex_no_tools_survives_capture_into_a_fresh_home() {
+    let (sb, p) = no_tools_into_a_fresh_home("codex", CODEX_FILE, &codex_entry("[]"));
+    let text = sb.read(CODEX_FILE);
+    assert!(text.contains("enabled_tools = []"), "{text}");
+    assert!(lines(&p, "codex").is_empty());
+}
+
+#[test]
+fn gemini_no_tools_survives_capture_into_a_fresh_home() {
+    let text = json_entry("includeTools", "[]");
+    let (sb, p) = no_tools_into_a_fresh_home("gemini-cli", GEMINI_FILE, &text);
+    let s = &sb.json(GEMINI_FILE)["mcpServers"]["github"];
+    assert_eq!(s["includeTools"], json!([]));
+    assert!(lines(&p, "gemini-cli").is_empty());
+}
+
+#[test]
+fn antigravity_empty_allow_list_survives_capture_and_is_flagged() {
+    let text = json_entry("enabledTools", "[]");
+    let (sb, p) = no_tools_into_a_fresh_home("antigravity", ANTIGRAVITY_FILE, &text);
+    let s = &sb.json(ANTIGRAVITY_FILE)["mcpServers"]["github"];
+    assert_eq!(s["enabledTools"], json!([]));
+    let said = lines(&p, "antigravity");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("empty enabledTools")
+            && said[0].ends_with("tools may stay more permissive than the profile"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn deny_star_empties_an_exact_allow_list() {
+    for (target, file, text) in [
+        ("codex", CODEX_FILE, codex_entry(r#"["a"]"#)),
+        (
+            "gemini-cli",
+            GEMINI_FILE,
+            json_entry("includeTools", r#"["a"]"#),
+        ),
+    ] {
+        let sb = Sandbox::empty();
+        let env = sb.env(Scope::User);
+        seed(&sb, file, &text);
+        let p = apply(&sb, &profile(&["a"], &["*"]), &[target], &env);
+        let back = capture(&[target], &env).profile.mcp_servers["github"].clone();
+        assert!(back.tools_allow.is_empty(), "{target}: {back:?}");
+        assert_eq!(back.tools_deny, ["*"], "{target}");
+        assert!(lines(&p, target).is_empty(), "{target}");
+    }
 }
 
 #[test]
