@@ -12,6 +12,7 @@ use crate::model::{McpServer, Profile};
 /// How a plan line says a restriction in the profile does not hold in a tool.
 const LOOSER: &str = "tools stay more permissive than the profile";
 const MAYBE_LOOSER: &str = "tools may stay more permissive than the profile";
+const TAKES_OWN: &str = "takes denied tools out of the entry's own allow list";
 
 /// Where a tool keeps the two lists, as its documentation (one page each,
 /// checked 2026-12-02) shows them. A tool with no [`Dialect`] has no key kitbag
@@ -214,6 +215,16 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
                 ));
             }
             t.deny = ok;
+        } else if target == "copilot" && s.tools_deny.iter().any(|d| d == "*") {
+            // Copilot has no deny list; `[]` is how it says no tools.
+            if t.allow.is_none() {
+                // An unwritten glob allow list no longer leaves anything open.
+                t.problems.clear();
+                if own.is_some_and(|o| !o.is_empty()) {
+                    t.problems.push(TAKES_OWN.to_string());
+                }
+            }
+            t.allow = Some(Vec::new());
         } else if t.allow.is_none() {
             if let Some(own) = own {
                 let left: Vec<String> = own
@@ -222,8 +233,7 @@ fn translate_over(target: &str, d: &Dialect, s: &McpServer, own: Option<&[String
                     .cloned()
                     .collect();
                 if left.len() < own.len() {
-                    t.problems
-                        .push("takes denied tools out of the entry's own allow list".to_string());
+                    t.problems.push(TAKES_OWN.to_string());
                     t.allow = Some(left);
                 }
             } else {
@@ -531,6 +541,9 @@ mod tests {
             &server(&["get_*", "list", "rm"], &["*_key", "rm"]),
         );
         assert_eq!(t.allow, Some(vec!["list".to_string()]));
+        let t = translate("copilot", &COPILOT, &server(&["get_*"], &["*"]));
+        assert_eq!(t.allow, Some(vec![]));
+        assert!(t.problems.is_empty(), "{:?}", t.problems);
         let t = translate("copilot", &COPILOT, &server(&["a", "b"], &["b*"]));
         assert_eq!(t.allow, Some(vec!["a".to_string()]));
         assert!(t.problems.is_empty(), "{:?}", t.problems);

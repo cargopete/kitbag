@@ -397,6 +397,22 @@ fn adding_to_an_empty_allow_list_is_said() {
 }
 
 #[test]
+fn copilot_no_tools_survives_capture_into_a_fresh_home() {
+    let from = Sandbox::empty();
+    seed(&from, COPILOT_FILE, &copilot_entry("[]"));
+    let prof = capture(&["copilot"], &from.env(Scope::User)).profile;
+    let sb = Sandbox::empty();
+    let env = sb.env(Scope::User);
+    let p = apply(&sb, &prof, &["copilot"], &env);
+    assert_eq!(
+        sb.json(COPILOT_FILE)["mcpServers"]["github"]["tools"],
+        json!([])
+    );
+    assert!(lines(&p, "copilot").is_empty());
+    assert!(plan(&prof, &["copilot"], &env).changes.is_empty());
+}
+
+#[test]
 fn copilot_deny_only_takes_the_tool_out_of_the_entrys_list() {
     for (before, after, count) in [
         (r#"["a", "delete_repo"]"#, json!(["a"]), 1),

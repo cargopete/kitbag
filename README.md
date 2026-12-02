@@ -347,7 +347,7 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 | `codex` | `enabled_tools`, `disabled_tools` ([docs](https://learn.chatgpt.com/docs/config-file/config-reference)) | globs |
 | `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs |
 | `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it |
-| `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` when neither the profile nor the entry has an allow list to take it out of; project scope |
+| `copilot` | `tools` in `~/.copilot/mcp-config.json`, user scope only ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)) | globs; `tools_deny` (other than `*`, written as `[]`: no tools) when neither the profile nor the entry has an allow list to take it out of; project scope |
 | `hermes` | `tools.include`, `tools.exclude` ([docs](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference)) | nothing; `include` wins there, so denied tools are also taken out of it |
 | `roo` | `disabledTools` ([docs](https://roocodeinc.github.io/Roo-Code/features/mcp/using-mcp-in-roo)) | `tools_allow`; globs |
 | `cursor` | none: the [docs page](https://cursor.com/docs/context/mcp) redirected to one with no per-tool key | both lists |
@@ -370,10 +370,10 @@ server is still written and the plan says so; use `disabled_on` if that is not a
 - A deny glob on `codex`, `gemini-cli`, `antigravity` or `roo` (on `claude-code`, a deny entry
   with `?`, `(` or `)`): the tools it matches are not denied.
 - `copilot` with `tools_deny` and no allow list in the profile or the entry (or one of `*`): the
-  tools are not denied. An entry's own list has the denied tools taken out; with
-  `--no-overwrite` it is kept as it is.
+  tools are not denied, unless `tools_deny` has `*`, which is written as `[]` (no tools). An
+  entry's own list has the denied tools taken out; with `--no-overwrite` it is kept as it is.
 - An allow list of globs only, on `codex`, `gemini-cli`, `antigravity` or `copilot`: it is not
-  written.
+  written (on `copilot` with `*` in `tools_deny`, `[]` is).
 - `antigravity` with every allowed tool also denied: its docs don't say which list wins, so
   tools may stay more permissive.
 
