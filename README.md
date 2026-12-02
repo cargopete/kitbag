@@ -343,7 +343,7 @@ checked 2026-12-02). `list-targets` shows this in its `mcp-tool-filter` column:
 
 | Target | Written as | Not expressible (the plan says `unsupported`) |
 |---|---|---|
-| `claude-code` | `mcp__<server>__<tool>` rules in `permissions.deny` of `settings.json` ([docs](https://code.claude.com/docs/en/permissions)) | `tools_allow` (allow rules only skip the prompt); `?` globs; a server name containing `__` or ending in `_` |
+| `claude-code` | `mcp__<server>__<tool>` rules in `permissions.deny` of `settings.json` ([docs](https://code.claude.com/docs/en/permissions)) | `tools_allow` (allow rules only skip the prompt); `?` globs; a server name that, with `.` as `_`, contains `__` or ends in `_` |
 | `codex` | `enabled_tools`, `disabled_tools` ([docs](https://learn.chatgpt.com/docs/config-file/config-reference)) | globs (`*` in `tools_deny` is written as `enabled_tools = []`: no tools) |
 | `gemini-cli` | `includeTools`, `excludeTools` ([docs](https://geminicli.com/docs/tools/mcp-server/)) | globs (`*` in `tools_deny` is written as `includeTools: []`: no tools) |
 | `antigravity` | `enabledTools`, `disabledTools` ([docs](https://antigravity.google/docs/mcp)) | globs. Its docs don't say which list wins, so denied tools are also taken out of the allow list, unless that would empty it. Nor do they say what an empty list does: `*` in `tools_deny` with no exact `tools_allow` is written as `enabledTools: []`, and the plan says to check it |
@@ -366,7 +366,8 @@ server is still written and the plan says so; use `disabled_on` if that is not a
 - The targets listed as `none` above: the server gets no tool restriction.
 - `copilot` at project scope (`.mcp.json`): no tool restriction.
 - `claude-code` and `roo` have no allow list: every tool not denied stays available.
-- `claude-code` with a server name containing `__` or ending in `_`: no tool restriction.
+- `claude-code` with a server name that, with `.` as `_`, contains `__` or ends in `_`: no tool
+  restriction.
 - A deny glob on `codex`, `gemini-cli`, `antigravity` or `roo` (on `claude-code`, a deny entry
   with `?`, `(` or `)`): the tools it matches are not denied. A lone `*` is the exception on the
   first three, as in the table.

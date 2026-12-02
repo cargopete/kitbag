@@ -435,10 +435,8 @@ pub fn read(target: &str, def: &Map<String, Value>, s: &mut McpServer) {
 /// The server segment of a Claude Code `mcp__<server>__<tool>` rule. `None`
 /// when the name would make a rule cover other servers too, or none.
 pub fn claude_server(name: &str) -> Option<String> {
-    if name.contains("__") || name.ends_with('_') {
-        return None;
-    }
-    Some(name.replace('.', "_"))
+    let name = name.replace('.', "_");
+    (!name.contains("__") && !name.ends_with('_')).then_some(name)
 }
 
 pub fn is_glob(pattern: &str) -> bool {
