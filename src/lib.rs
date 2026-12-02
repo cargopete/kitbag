@@ -12,6 +12,7 @@
 pub mod adapters;
 pub mod bundle;
 pub mod cli;
+pub mod completions;
 pub mod edit;
 pub mod editor;
 pub mod engine;

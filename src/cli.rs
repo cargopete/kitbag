@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 
 use anstream::{eprintln, print, println};
 use anyhow::{Context, Result, bail};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
+use clap_complete::Shell;
 use serde_json::json;
 
 use crate::adapters::{
     self, Adapter, ApplyOptions, Env, Feature, LOCATION_VARS, Os, Scope, SecretsMode,
 };
+use crate::completions;
 use crate::edit::{json as jsonedit, toml as tomledit};
 use crate::engine::{self, Plan};
 use crate::mcp_tokens;
@@ -334,6 +336,12 @@ enum Cmd {
         /// Machine-readable output
         #[arg(long)]
         json: bool,
+    },
+    /// Print a shell completion script to stdout
+    Completions {
+        /// The shell to complete in
+        #[arg(value_enum)]
+        shell: Shell,
     },
 }
 
@@ -1033,6 +1041,7 @@ pub fn run(cli: Cli) -> Result<i32> {
             }
         }
         Cmd::ListTargets { place, json } => cmd_list_targets(&context(home, Some(&place))?, json),
+        Cmd::Completions { shell } => cmd_completions(shell),
     }
 }
 
@@ -4919,6 +4928,15 @@ fn cmd_doctor_why(home: Option<&Path>, dir: &Path, to: &str) -> Result<i32> {
         }
     }
     Ok(0)
+}
+
+fn cmd_completions(shell: Shell) -> Result<i32> {
+    let script = completions::script(shell, Cli::command());
+    // Not anstream: the script goes out byte for byte. `| head` is not an error.
+    match std::io::stdout().write_all(script.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.into()),
+        _ => Ok(0),
+    }
 }
 
 fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
