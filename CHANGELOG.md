@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `kitbag --help` gave `secrets` the description of `list-targets` as well as its own, and `list-targets` none; each now has its own (#181)
+
 ## [0.1.13] - 2026-12-02
 
 ### Added

@@ -318,7 +318,6 @@ enum Cmd {
         )]
         mcp_timeout: u64,
     },
-    /// Show supported tools, what each supports, and which are installed
     /// Work with the encrypted secrets bundle (secrets.age)
     Secrets {
         #[command(subcommand)]
@@ -330,6 +329,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: SessionsCmd,
     },
+    /// Show supported tools, what each supports, and which are installed
     ListTargets {
         #[command(flatten)]
         place: Place,
