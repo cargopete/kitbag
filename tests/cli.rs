@@ -26,6 +26,38 @@ fn version_and_help() {
 }
 
 #[test]
+fn secrets_and_list_targets_each_have_their_own_description() {
+    // #181: the list-targets doc comment had slid onto Secrets.
+    let sb = Sandbox::empty();
+    let collapse = |args: &[&str]| {
+        let out = sb.cli().args(args).assert().success();
+        String::from_utf8_lossy(&out.get_output().stdout)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let top = collapse(&["--help"]);
+    assert!(
+        top.contains("secrets Work with the encrypted secrets bundle (secrets.age)"),
+        "{top}"
+    );
+    assert!(
+        top.contains(
+            "list-targets Show supported tools, what each supports, and which are installed"
+        ),
+        "{top}"
+    );
+    let secrets = collapse(&["secrets", "--help"]);
+    assert!(
+        secrets.starts_with("Work with the encrypted secrets bundle"),
+        "{secrets}"
+    );
+    assert!(!secrets.contains("Show supported tools"), "{secrets}");
+    let targets = collapse(&["list-targets", "--help"]);
+    assert!(targets.starts_with("Show supported tools"), "{targets}");
+}
+
+#[test]
 fn init_then_apply_then_undo() {
     let sb = Sandbox::empty();
     sb.cli()
