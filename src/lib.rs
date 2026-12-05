@@ -37,6 +37,7 @@ pub mod sessions;
 pub mod source;
 pub mod sync;
 pub mod toggle;
+pub mod tool_filter;
 pub mod txn;
 pub mod ui;
 pub mod why;

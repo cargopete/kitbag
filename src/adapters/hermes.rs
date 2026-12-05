@@ -888,6 +888,14 @@ fn capture_server(cap: &mut Captured, name: &str, def: &Map<String, Value>) {
         .keys()
         .map(String::as_str)
         .filter(|k| !MANAGED_KEYS.contains(k) && !matches!(*k, "auth" | "oauth"))
+        // `tools` also holds settings other than the two lists.
+        .filter(|k| {
+            *k != "tools"
+                || def[*k].as_object().is_none_or(|t| {
+                    t.keys()
+                        .any(|k| !matches!(k.as_str(), "include" | "exclude"))
+                })
+        })
         .collect();
     if !other.is_empty() {
         cap.info(
@@ -907,6 +915,7 @@ fn capture_server(cap: &mut Captured, name: &str, def: &Map<String, Value>) {
         );
     }
     s.oauth = crate::oauth::read(ID, def);
+    crate::tool_filter::read(ID, def, &mut s);
     import_server(cap, ID, name, s, false);
 }
 
@@ -968,6 +977,7 @@ fn apply_servers(
         )) || s.url.as_deref().is_some_and(crate::secrets::has_ref);
         let mut def = entry_for(name, &s, work);
         super::common::add_oauth(work, ID, name, (original, &s), &mut def);
+        crate::tool_filter::write(work, ID, name, original, &mut def);
         servers.push((name.clone(), Value::Object(def)));
     }
     if with_refs {
@@ -1031,6 +1041,7 @@ fn merge_yaml_servers(
         {
             want.insert("transport".into(), t.clone());
         }
+        let said = super::common::fold_filters(ID, cur, &mut want);
         let Some(merged) = merge_server_def(cur, &want, MANAGED_KEYS) else {
             continue;
         };
@@ -1044,6 +1055,7 @@ fn merge_yaml_servers(
             );
             continue;
         }
+        super::common::note_filters(work, ID, name, said);
         note_dropped_server_keys(work, ID, name, path, &merged.dropped);
         super::common::note_refused_oauth(work, ID, name, path, &merged.refused);
         let def = Value::Object(merged.def);

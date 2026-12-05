@@ -241,6 +241,7 @@ impl Adapter for GeminiCli {
                     } else if s.url.is_some() {
                         s.transport = Some(Transport::Sse);
                     }
+                    crate::tool_filter::read(ID, def, &mut s);
                     import_server(&mut cap, ID, name, s, true);
                 }
             }
@@ -332,6 +333,7 @@ impl Adapter for GeminiCli {
                 }
             }
             super::common::add_oauth(work, ID, name, (original, &s), &mut def);
+            crate::tool_filter::write(work, ID, name, original, &mut def);
             servers.push((name.clone(), Value::Object(def)));
         }
         // Gemini CLI documents no flag on a server entry. It does document

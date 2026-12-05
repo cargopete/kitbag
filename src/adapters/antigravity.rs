@@ -343,6 +343,7 @@ impl Adapter for Antigravity {
                     s.url = Some(url);
                 }
                 s.disabled = def.get("disabled") == Some(&Value::Bool(true));
+                crate::tool_filter::read(ID, def, &mut s);
                 import_server(&mut cap, ID, name, s, false);
             }
         }
@@ -489,6 +490,7 @@ impl Adapter for Antigravity {
             if s.disabled {
                 def.insert("disabled".into(), json!(true));
             }
+            crate::tool_filter::write(work, ID, name, s, &mut def);
             res.finish(work, ID, TOOL, name, "mcp_config.json");
             servers.push((name.clone(), Value::Object(def)));
         }

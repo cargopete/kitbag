@@ -143,6 +143,15 @@ pub fn parse_manifest(text: &str, file: &Path) -> Result<Profile, ProfileError> 
         for i in s.validate() {
             issues.push(format!("mcp_servers.{name}: {i}"));
         }
+        if s.tools_allow
+            .iter()
+            .chain(&s.tools_deny)
+            .any(|t| t.trim().is_empty())
+        {
+            issues.push(format!(
+                "mcp_servers.{name}: tools_allow / tools_deny entries can't be empty"
+            ));
+        }
         let (legacy_errors, legacy_warnings) = s.take_legacy_targeting();
         // Aliases (`claude`) become canonical ids here, so nothing later sees them.
         // A target named twice (`["claude", "claude-code"]`) is kept once, at

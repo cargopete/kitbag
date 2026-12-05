@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `[mcp_servers.x] tools_allow` / `tools_deny` (names or `*` / `?` globs, deny beats allow), translated for `claude-code` (deny only, in `permissions.deny`), `codex`, `gemini-cli`, `antigravity`, `copilot` (user file, allow list), `hermes` and `roo` (deny only), and read back by `capture`. Every other MCP target, and anything a supporting one can't express, gets an `unsupported` line in the plan; the server is then less restricted than the profile says. `list-targets` gains an `mcp-tool-filter` column. Capturing those keys changes what an existing setup's profile holds (#171)
+
 ### Fixed
 
 - `kitbag --help` gave `secrets` the description of `list-targets` as well as its own, and `list-targets` none; each now has its own (#181)

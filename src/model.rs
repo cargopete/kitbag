@@ -282,6 +282,13 @@ pub struct McpServer {
     /// The older name of `disabled_on`, read but never written.
     #[serde(default, skip_serializing)]
     pub except: Option<Vec<String>>,
+    /// The only tools of this server to expose (names or `*` / `?` globs).
+    /// Empty means no restriction. See [`crate::tool_filter`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools_allow: Vec<String>,
+    /// Tools of this server to hide (names or globs). Deny beats allow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools_deny: Vec<String>,
     /// Keep the definition but mark it disabled where the target supports that.
     #[serde(default, skip_serializing_if = "is_false")]
     pub disabled: bool,

@@ -44,6 +44,7 @@ use crate::profile_io::{
     agent_from_markdown, command_to_markdown, output_style_from_markdown, output_style_to_markdown,
 };
 use crate::secrets::RefStyle;
+use crate::tool_filter;
 
 pub(crate) const ID: &str = "claude-code";
 /// Server keys kitbag writes; anything else in an existing entry is preserved.
@@ -469,6 +470,64 @@ fn apply_output_style(
     )
 }
 
+/// `tools_deny` as `mcp__<server>__<tool>` rules in `permissions.deny`, added
+/// to the user's. Claude Code's allow rules only skip the prompt, so there is
+/// nothing to write `tools_allow` to.
+fn deny_tools(work: &mut Work, profile: &Profile, opts: &ApplyOptions, path: &Path) -> Result<()> {
+    let mut rules = Vec::new();
+    for (name, s) in &profile.mcp_servers {
+        if !tool_filter::wanted(s) || !s.applies_to(ID) || s.disabled {
+            continue;
+        }
+        let Some(server) = tool_filter::claude_server(name) else {
+            work.warn(
+                ID,
+                format!(
+                    "MCP server '{name}': tool filter unsupported: no claude-code deny rule is written for this server name (only letters, digits, '-', '.' and '_', without '__' or a final '_'); the server is written with NO tool restriction from the profile; tools stay more permissive than the profile"
+                ),
+            );
+            continue;
+        };
+        let t = tool_filter::translate(ID, tool_filter::dialect(ID).expect("claude"), s);
+        for p in t.problems {
+            work.warn(ID, format!("MCP server '{name}': tool filter {p}"));
+        }
+        rules.extend(t.deny.iter().map(|d| json!(format!("mcp__{server}__{d}"))));
+    }
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let mut settings = Map::new();
+    settings.insert("permissions".into(), json!({ "deny": rules }));
+    merge_json_settings(work, path, &settings, opts, ID)
+}
+
+/// Read the [`deny_tools`] rules back onto the captured servers.
+fn capture_denied_tools(cap: &mut Captured, path: &Path) -> Result<()> {
+    let Some(text) = cap.read_config(path, ID)? else {
+        return Ok(());
+    };
+    // A settings file that doesn't parse is reported where settings are read.
+    let Ok(doc) = parse_value(Some(&text), path) else {
+        return Ok(());
+    };
+    let rules = super::common::string_list(doc.get("permissions").and_then(|p| p.get("deny")));
+    for (name, s) in &mut cap.profile.mcp_servers {
+        let Some(server) = tool_filter::claude_server(name) else {
+            continue;
+        };
+        let prefix = format!("mcp__{server}__");
+        let denied: Vec<String> = rules
+            .iter()
+            .filter_map(|r| r.strip_prefix(&prefix))
+            .filter(|t| !t.is_empty() && !t.contains('('))
+            .map(str::to_string)
+            .collect();
+        tool_filter::union(&mut s.tools_deny, &denied);
+    }
+    Ok(())
+}
+
 /// Permission rules and directories the settings file already has in another
 /// spelling of the same home path (`Read(~/x)` and `Read(//home/me/x)`) are
 /// not added again: lists are merged as a union.
@@ -700,6 +759,7 @@ impl Adapter for ClaudeCode {
         if let Some(local) = &p.local_settings {
             note_local_output_style(&mut cap, local);
         }
+        capture_denied_tools(&mut cap, &p.settings)?;
         Ok(cap)
     }
 
@@ -814,6 +874,7 @@ impl Adapter for ClaudeCode {
             drop_equivalent_paths(&mut settings, &doc, env);
         }
         merge_json_settings(work, &p.settings, &settings, opts, ID)?;
+        deny_tools(work, profile, opts, &p.settings)?;
         let claude_dir = match env.scope {
             Scope::User => config_dir(env),
             Scope::Project => env.project.join(".claude"),

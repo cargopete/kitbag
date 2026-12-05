@@ -299,6 +299,7 @@ impl Adapter for Roo {
                     }
                 }
                 s.disabled = def.get("disabled") == Some(&Value::Bool(true));
+                crate::tool_filter::read(ID, def, &mut s);
                 import_server(&mut cap, ID, name, s, false);
             }
         }
@@ -472,6 +473,7 @@ impl Adapter for Roo {
             if s.disabled {
                 def.insert("disabled".into(), json!(true));
             }
+            crate::tool_filter::write(work, ID, name, &s, &mut def);
             servers.push((name.clone(), Value::Object(def)));
         }
         merge_json_servers_off(
