@@ -329,8 +329,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: SessionsCmd,
     },
-    /// Show supported tools, what each supports (MCP tool allow/deny lists
-    /// included), and which are installed
+    /// Show supported tools, what each supports, and which are installed
+    /// (MCP tool allow/deny lists included)
     ListTargets {
         #[command(flatten)]
         place: Place,

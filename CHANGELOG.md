@@ -9,6 +9,15 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `[mcp_servers.x] tools_allow` / `tools_deny` (names or `*` / `?` globs, deny beats allow), translated for `claude-code` (deny only, in `permissions.deny`), `codex`, `gemini-cli`, `antigravity`, `copilot` (user file, allow list), `hermes` and `roo` (deny only), and read back by `capture`. Every other MCP target, and anything a supporting one can't express, gets an `unsupported` line in the plan; the server is then less restricted than the profile says. `list-targets` gains an `mcp-tool-filter` column. Capturing those keys changes what an existing setup's profile holds (#171)
+
+### Fixed
+
+- `kitbag --help` gave `secrets` the description of `list-targets` as well as its own, and `list-targets` none; each now has its own (#181)
+
+## [0.1.13] - 2026-12-02
+
+### Added
+
 - `kitbag completions bash|zsh|fish|powershell|elvish` prints a shell completion script to stdout (`clap_complete`). `--to` and `--from` complete with target ids, the first one of a comma list; `sessions export --from` and `sessions import --to` with their two tools (#169)
 - `kitbag inspect <SOURCE> --scan [--threshold SEVERITY] [--format text|json|sarif]` scans a profile's or plugin's text for remote or encoded code execution, prompt-injection phrasing, hidden Unicode, base64 blocks and references to SSH keys and credential files, reporting severity, file and line (never the matched text), and exits 1 on a finding at or over the threshold (default `high`). SARIF output is 2.1.0. `kitbag apply --scan-threshold SEVERITY` refuses to apply a source with such a finding; it can't be combined with `--remote` (#170)
 
@@ -338,7 +347,8 @@ All notable changes to this project are documented here. The format follows
 - `capture` with several tools (`--from all`, `detected` or a list) reports a tool whose config can't be read and captures the rest; it fails only if nothing could be read. A single `--from` still fails loudly.
 - `install.sh` and `install.ps1` download `kitbag-<target>.sha256`, the checksum name the release workflow uploads (found in the v0.1.0-rc.1 dry run).
 
-[Unreleased]: https://github.com/cargopete/kitbag/compare/v0.1.12...HEAD
+[Unreleased]: https://github.com/cargopete/kitbag/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/cargopete/kitbag/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/cargopete/kitbag/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/cargopete/kitbag/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/cargopete/kitbag/compare/v0.1.9...v0.1.10
