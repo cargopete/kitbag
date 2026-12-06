@@ -13,6 +13,7 @@ use serde_json::json;
 use crate::adapters::{
     self, Adapter, ApplyOptions, Env, Feature, LOCATION_VARS, Os, Scope, SecretsMode,
 };
+use crate::budget;
 use crate::completions;
 use crate::edit::{json as jsonedit, toml as tomledit};
 use crate::engine::{self, Plan};
@@ -276,9 +277,22 @@ enum Cmd {
             value_name = "DIR",
             num_args = 0..=1,
             default_missing_value = ".",
-            conflicts_with_all = ["source", "scope", "project", "path", "allow_insecure_source", "require_pin", "mcp_tokens"]
+            conflicts_with_all = ["source", "scope", "project", "path", "allow_insecure_source", "require_pin", "mcp_tokens", "budget"]
         )]
         why: Option<PathBuf>,
+        /// Instead, count the text each tool always loads from the profile
+        /// SOURCE: its instructions plus the name and description of each
+        /// rule and skill that applies to it. Reports UTF-8 bytes and about
+        /// 4 characters per token, per tool and per item, and flags rules and
+        /// skills with no description (not a problem for the exit code)
+        #[arg(long, requires = "source", conflicts_with = "mcp_tokens")]
+        budget: bool,
+        /// With --budget, exit 1 if any tool's total is over N tokens
+        #[arg(long, value_name = "N", requires = "budget")]
+        max_tokens: Option<usize>,
+        /// With --budget, print one JSON object instead of text
+        #[arg(long, requires = "budget")]
+        json: bool,
         /// Also estimate the tokens each MCP server's tool definitions take up,
         /// per tool. This starts every configured local server just long enough
         /// to list its tools, so it runs their commands, including servers in
@@ -964,6 +978,20 @@ pub fn run(cli: Cli) -> Result<i32> {
             targets,
             ..
         } => cmd_doctor_why(home, &dir, &targets.to),
+        Cmd::Doctor {
+            source: Some(source),
+            targets,
+            budget: true,
+            max_tokens,
+            json,
+            ..
+        } => cmd_doctor_budget(
+            &context(home, Some(&targets.place))?,
+            &source,
+            &targets,
+            max_tokens,
+            json,
+        ),
         Cmd::Doctor {
             source,
             targets,
@@ -4863,6 +4891,76 @@ fn doctor_mcp_tokens(
             mcp_tokens::thousands(total)
         );
     }
+}
+
+fn cmd_doctor_budget(
+    ctx: &Ctx,
+    src: &str,
+    t: &TargetArgs,
+    max_tokens: Option<usize>,
+    as_json: bool,
+) -> Result<i32> {
+    let env = &ctx.env;
+    let targets: Vec<_> = select_targets(&t.to, env, "to")?
+        .into_iter()
+        .filter(|a| a.scopes().contains(&env.scope))
+        .collect();
+    let (_, p) = load_source(src, t.path.as_deref(), t.fetch())?;
+    let report = budget::measure(&p, &targets, env.scope);
+    let over = max_tokens.map_or_else(Vec::new, |m| report.over(m));
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report.to_json(&p.name, max_tokens))?
+        );
+        return Ok(i32::from(!over.is_empty()));
+    }
+    println!(
+        "{}",
+        paint(
+            BOLD,
+            format!("Always-loaded text from '{}'", visible_line(&p.name))
+        )
+    );
+    for tool in &report.tools {
+        println!(
+            "  {}  {} bytes, ~{} tokens",
+            paint(CYAN, tool.name),
+            mcp_tokens::thousands(tool.bytes()),
+            mcp_tokens::thousands(tool.tokens())
+        );
+        for i in &tool.items {
+            println!(
+                "    {:<13}{:<28} {:>7} bytes  ~{} tokens",
+                i.kind,
+                visible_line(&i.name),
+                mcp_tokens::thousands(i.bytes),
+                mcp_tokens::thousands(i.tokens)
+            );
+        }
+    }
+    if !report.findings.is_empty() {
+        println!();
+    }
+    for f in &report.findings {
+        println!(
+            "  {} {} '{}' has no description (for {})",
+            paint(YELLOW, "warn"),
+            f.kind,
+            visible_line(&f.name),
+            f.tools.join(", ")
+        );
+    }
+    for tool in &over {
+        println!(
+            "  {} {} is ~{} tokens, over the limit of {}",
+            paint(RED, "over"),
+            tool.name,
+            mcp_tokens::thousands(tool.tokens()),
+            mcp_tokens::thousands(max_tokens.unwrap_or_default())
+        );
+    }
+    Ok(i32::from(!over.is_empty()))
 }
 
 fn cmd_doctor_why(home: Option<&Path>, dir: &Path, to: &str) -> Result<i32> {

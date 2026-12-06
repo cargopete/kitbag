@@ -10,6 +10,7 @@
 //! [`adapters`], and [`engine::commit`] it as an undoable transaction.
 
 pub mod adapters;
+pub mod budget;
 pub mod bundle;
 pub mod cli;
 pub mod completions;
