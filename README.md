@@ -2393,6 +2393,7 @@ aren't confirmed in official docs), and any conversion between tools.
 | `kitbag inspect <SOURCE> [--to IDS] [--json]` | What a profile or plugin holds, what in it runs commands, reads env vars, installs executables or connects to the network, and (for the tools in `--to`, default `detected`) which files `apply` would write; never writes or starts anything |
 | `kitbag inspect <SOURCE> --scan [--threshold SEVERITY] [--format text\|json\|sarif]` | Scan the source's text for risky content; exits 1 on a finding at or over the threshold (default `high`). See [Scanning](#scanning-a-profile) |
 | `kitbag status [SOURCE] [--to IDS] [--exit-code [--strict]] [--json]` | Which managed instructions and rules differ from the profile, or changed since the last apply; never writes |
+| `kitbag status SOURCE --check-source [--exit-code] [--json]` | Has the git source moved since the last apply? Asks with `git ls-remote`, so nothing is cloned or written; `--exit-code` exits 1 when it moved |
 | `kitbag sync <SOURCE> [--to IDS] [--from ID [--adopt] \| --overwrite]` | Apply without overwriting instructions edited in a tool; pull an edit back with `--from`, and what is only in that tool with `--adopt` |
 | `kitbag undo [ID] [--force] [--remote HOST [--remote-kitbag PATH \| --remote-download]]` | Revert the latest (or a specific) apply; with an ID, also an interrupted one. With `--remote`, undoes on the host, using its state directory; uploads nothing |
 | `kitbag history [--json]` | List applies |

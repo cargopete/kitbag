@@ -566,6 +566,12 @@ struct StatusArgs {
     /// Machine-readable output
     #[arg(long)]
     json: bool,
+    /// Ask the git source whether it moved since the last apply, with
+    /// 'git ls-remote': nothing is cloned or written. Prints the source, ref,
+    /// recorded commit and the remote's head; with --exit-code exits 1 when
+    /// they differ. Needs a git SOURCE
+    #[arg(long, conflicts_with_all = ["to", "strict"])]
+    check_source: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -3773,7 +3779,95 @@ fn print_status(rows: &[StatusRow], env: &Env, as_json: bool) -> Result<()> {
     Ok(())
 }
 
+/// `status --check-source`: has the git source moved since the last apply?
+/// Asks the remote with `ls-remote`; clones and writes nothing.
+fn cmd_check_source(ctx: &Ctx, src: Option<&str>, s: &StatusArgs) -> Result<i32> {
+    let Some(src) = src else {
+        bail!("--check-source needs a git SOURCE to ask");
+    };
+    if Path::new(src).exists() {
+        bail!(
+            "'{}' is a local directory, which has no commit to compare; --check-source asks a git source",
+            visible_line(src)
+        );
+    }
+    let Some(git) = source::parse_git_source(src)? else {
+        bail!(
+            "'{}' is neither a local directory nor a git URL",
+            source::strip_url_credentials(src)
+        );
+    };
+    let shown = source::strip_url_credentials(&git.url);
+    source::check_transport(&git, s.allow_insecure_source)?;
+    if s.require_pin && git.reference.is_none() {
+        bail!(
+            "{shown} is not pinned (--require-pin): add @<sha|tag|branch> (or #<ref>) to the source"
+        );
+    }
+    let reference = git.reference.clone();
+    let recorded = Store::new(&ctx.state_dir)
+        .applied_commit(&source::recorded_source(&git, s.path.as_deref()))?
+        .map(|g| g.commit);
+    // A commit never moves; nothing to ask, and the remote will not list it.
+    let (head, pinned): (String, bool) = match reference.as_deref() {
+        Some(r) if source::is_full_sha(r) => (r.to_string(), true),
+        r => match source::ls_remote_head(&git, s.allow_insecure_source)? {
+            Some(h) => (h, false),
+            None if r.is_some_and(source::looks_like_sha) => {
+                (r.unwrap_or_default().to_string(), true)
+            }
+            None => bail!(
+                "{shown} has no branch or tag '{}'",
+                visible_line(r.unwrap_or("HEAD"))
+            ),
+        },
+    };
+    let moved = match &recorded {
+        Some(rec) if pinned => !head.starts_with(rec.as_str()) && !rec.starts_with(head.as_str()),
+        Some(rec) => *rec != head,
+        None => false,
+    };
+    let state = match (&recorded, moved, pinned) {
+        (None, ..) => "not applied",
+        (_, true, true) => "differs from the pin",
+        (_, true, false) => "moved",
+        (_, false, true) => "pinned",
+        (_, false, false) => "unchanged",
+    };
+    let ref_label = reference.as_deref().unwrap_or("HEAD");
+    if s.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "source": shown,
+                "ref": ref_label,
+                "recorded": recorded,
+                "head": head,
+                "moved": moved,
+                "state": state,
+            }))?
+        );
+    } else {
+        println!("  source   {}", visible_line(&shown));
+        println!("  ref      {}", visible_line(ref_label));
+        match &recorded {
+            Some(r) => println!("  applied  {}", visible_line(r)),
+            None => println!(
+                "  applied  {}",
+                paint(DIM, "no recorded apply of this source")
+            ),
+        }
+        println!("  head     {}", visible_line(&head));
+        let colour = if moved { YELLOW } else { GREEN };
+        println!("  {}", paint(colour, state));
+    }
+    Ok(if moved && s.exit_code { 1 } else { 0 })
+}
+
 fn cmd_status(ctx: &Ctx, src: Option<&str>, s: &StatusArgs) -> Result<i32> {
+    if s.check_source {
+        return cmd_check_source(ctx, src, s);
+    }
     let env = &ctx.env;
     let mut rows: Vec<StatusRow> = Vec::new();
     match src {
