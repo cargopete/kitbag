@@ -70,7 +70,7 @@ fn dry_run_writes_nothing() {
 fn invalid_names_are_refused() {
     let sb = Sandbox::empty();
     profile(&sb);
-    for bad in ["../x", "a b"] {
+    for bad in ["../x", "a b", ".hidden", "name.", ""] {
         new(&sb, &["rule", bad, "p"]).code(2);
     }
     assert!(!sb.path("p/rules/x.md").exists());
