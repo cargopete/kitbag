@@ -92,7 +92,8 @@ kitbag diff github:cargopete/dotagents --to all
 ```
 
 Starting from scratch? `kitbag init my-profile` writes a commented starter profile, and
-[`examples/profile`](examples/profile) shows a realistic one. The same profile is published
+[`examples/profile`](examples/profile) shows a realistic one. `kitbag new rule|skill|command NAME
+[PROFILE] [--dry-run]` adds a minimal template and never overwrites. The same profile is published
 at [`github:cargopete/dotagents`](https://github.com/cargopete/dotagents), which you can
 preview with `kitbag diff github:cargopete/dotagents --to all`.
 
