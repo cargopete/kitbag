@@ -327,11 +327,7 @@ pub fn resolve(src: &str, subdir: Option<&str>, opts: FetchOptions) -> Result<Re
     };
     // Credentials in the URL go to git, and nowhere else.
     let shown = strip_url_credentials(&git.url);
-    if cleartext(&git.url) && !opts.allow_insecure {
-        bail!(
-            "refusing to fetch {shown} without encryption: anyone on the network could replace the profile. Use an https:// or SSH URL, or pass --allow-insecure-source if you trust the network"
-        );
-    }
+    check_transport(&git, opts.allow_insecure)?;
     if opts.require_pin && git.reference.is_none() {
         bail!(
             "{shown} is not pinned (--require-pin): add @<sha|tag|branch> (or #<ref>) to the source, such as {}@v1.0",
@@ -440,7 +436,7 @@ fn fetch_command(git: &GitSource, dest: &Path, allow_insecure: bool) -> Command 
 
 /// Could `r` be an abbreviated (or, for a server that won't serve one by
 /// SHA, a full) commit SHA?
-fn looks_like_sha(r: &str) -> bool {
+pub fn looks_like_sha(r: &str) -> bool {
     (4..=64).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -459,6 +455,87 @@ fn run(mut cmd: Command) -> Result<String> {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The commit `git`'s ref (its default branch when it names none) points at
+/// on the remote, by `git ls-remote`: nothing is cloned or written. A tag is
+/// followed to the commit it names (the peeled `^{}` line), not the tag
+/// object. `None` when the remote has no such branch or tag.
+pub fn ls_remote_head(git: &GitSource, allow_insecure: bool) -> Result<Option<String>> {
+    let mut cmd = git_command(allow_insecure);
+    cmd.args(["ls-remote", "--", &git.url]);
+    match git.reference.as_deref() {
+        None => {
+            cmd.arg("HEAD");
+        }
+        Some(r) => {
+            // The pattern must name the peeled line too, or git leaves it out.
+            cmd.args([
+                format!("refs/tags/{r}"),
+                format!("refs/tags/{r}^{{}}"),
+                format!("refs/heads/{r}"),
+            ]);
+        }
+    }
+    let out = run(cmd).map_err(|e| {
+        if e.downcast_ref::<std::io::Error>().is_some() {
+            return e;
+        }
+        anyhow::anyhow!(
+            "could not reach {}: {}",
+            strip_url_credentials(&git.url),
+            strip_url_credentials(&format!("{e:#}"))
+        )
+    })?;
+    Ok(pick_head(&out, git.reference.as_deref()))
+}
+
+/// The commit in `ls-remote` output for `reference`: a tag before a branch,
+/// and a tag's peeled commit before the tag object.
+fn pick_head(out: &str, reference: Option<&str>) -> Option<String> {
+    let lines: Vec<(&str, &str)> = out
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(sha, name)| (sha.trim(), name.trim()))
+        .collect();
+    let find = |name: &str| lines.iter().find(|(_, n)| *n == name).map(|(s, _)| *s);
+    let found = match reference {
+        None => find("HEAD"),
+        Some(r) => {
+            let tag = format!("refs/tags/{r}");
+            find(&format!("{tag}^{{}}"))
+                .or_else(|| find(&tag))
+                .or_else(|| find(&format!("refs/heads/{r}")))
+        }
+    };
+    found.map(str::to_string)
+}
+
+/// Is `r` a full commit SHA, which names one commit for good?
+pub fn is_full_sha(r: &str) -> bool {
+    matches!(r.len(), 40 | 64) && r.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The place a git source is recorded under at apply time (credentials
+/// stripped, `//subdir` appended), without cloning it.
+pub fn recorded_source(git: &GitSource, subdir: Option<&str>) -> String {
+    let mut source = strip_url_credentials(&git.url);
+    if let Some(s) = subdir.or(git.subdir.as_deref()) {
+        source.push_str(&format!("//{s}"));
+    }
+    source
+}
+
+/// Refuse a cleartext source unless `allow_insecure`; shared by [`resolve`]'s
+/// checks and `status --check-source`.
+pub fn check_transport(git: &GitSource, allow_insecure: bool) -> Result<()> {
+    if cleartext(&git.url) && !allow_insecure {
+        bail!(
+            "refusing to fetch {} without encryption: anyone on the network could replace the profile. Use an https:// or SSH URL, or pass --allow-insecure-source if you trust the network",
+            strip_url_credentials(&git.url)
+        );
+    }
+    Ok(())
 }
 
 /// Fetch `git` into the empty directory `dest`, check it out, and return the
