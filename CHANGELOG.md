@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `kitbag new rule|skill|command NAME [PROFILE] [--dry-run]` writes a minimal valid `rules/NAME.md`, `commands/NAME.md` or `skills/NAME/SKILL.md` into a profile directory (default: the current one) and refuses to overwrite an existing item (#176)
 - `kitbag doctor SOURCE --budget [--to IDS] [--max-tokens N] [--json]` counts the text each tool always loads from a profile: its instructions plus the name and description of each rule and skill that applies to it, in UTF-8 bytes and estimated tokens (about 4 characters each), per tool and per item. Rules and skills with no description are flagged without failing the run; with `--max-tokens` it exits 1 when a tool's total is over the limit. Can't be combined with `--why` or `--mcp-tokens` (#172)
 - `[mcp_servers.x] tools_allow` / `tools_deny` (names or `*` / `?` globs, deny beats allow), translated for `claude-code` (deny only, in `permissions.deny`), `codex`, `gemini-cli`, `antigravity`, `copilot` (user file, allow list), `hermes` and `roo` (deny only), and read back by `capture`. Every other MCP target, and anything a supporting one can't express, gets an `unsupported` line in the plan; the server is then less restricted than the profile says. `list-targets` gains an `mcp-tool-filter` column. Capturing those keys changes what an existing setup's profile holds (#171)
 

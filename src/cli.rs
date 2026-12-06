@@ -82,6 +82,19 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Create a rule, skill or command from a template
+    New {
+        /// What to create
+        #[arg(value_enum)]
+        kind: NewKind,
+        /// Name of the new item (letters, digits, '.', '_' and '-')
+        name: String,
+        /// Profile directory [default: current directory]
+        profile: Option<String>,
+        /// Show what would be written, and write nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Capture your current setup into a profile (secrets are redacted)
     Capture {
         /// Targets to read: ids (comma-separated: claude-code (alias: claude), cursor,
@@ -390,6 +403,17 @@ struct ToggleArgs {
     /// copilot, grok-build, windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue). Without it, every tool
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
     on: Vec<String>,
+}
+
+/// What `new` can scaffold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum NewKind {
+    /// rules/NAME.md
+    Rule,
+    /// skills/NAME/SKILL.md
+    Skill,
+    /// commands/NAME.md
+    Command,
 }
 
 /// What `capture --include` adds to a capture.
@@ -820,6 +844,12 @@ pub fn run(cli: Cli) -> Result<i32> {
     let home = cli.home.as_deref();
     match cli.command {
         Cmd::Init { dir, name, force } => cmd_init(&dir, name, force),
+        Cmd::New {
+            kind,
+            name,
+            profile,
+            dry_run,
+        } => cmd_new(kind, &name, profile.as_deref(), dry_run),
         Cmd::Capture {
             from,
             place,
@@ -1107,6 +1137,60 @@ const STARTER_INSTRUCTIONS: &str = "# Instructions\n\nWrite instructions every a
 const STARTER_RULE: &str = "---\ndescription: Example rule, scoped to Rust files\nglobs:\n  - \"**/*.rs\"\n---\n\nPrefer `?` over `unwrap()` outside tests.\n";
 
 const STARTER_COMMAND: &str = "---\ndescription: Review the staged changes\nargument-hint: \"[focus]\"\n---\n\nReview the staged diff for bugs and unclear code. Focus on: $ARGUMENTS\n";
+
+const NEW_RULE: &str = "---\ndescription: TODO describe when this rule applies\nglobs:\n  - \"**/*\"\n---\n\nWrite the rule here.\n";
+
+const NEW_COMMAND: &str = "---\ndescription: TODO describe the command\nargument-hint: \"[args]\"\n---\n\nDescribe what to do. Arguments: $ARGUMENTS\n";
+
+fn new_skill(name: &str) -> String {
+    format!(
+        "---\nname: {name}\ndescription: TODO what this skill does and when to use it\n---\n\n# {name}\n\n1. Describe the steps here.\n"
+    )
+}
+
+fn cmd_new(kind: NewKind, name: &str, profile: Option<&str>, dry_run: bool) -> Result<i32> {
+    if !crate::model::is_valid_name(name) {
+        bail!(
+            "{name}: names may only contain letters, digits, '.', '_' and '-', and may not start with one of the last three or end with '.'"
+        );
+    }
+    let src = profile.unwrap_or(".");
+    let dir = Path::new(src);
+    if !dir.is_dir() {
+        if looks_remote(src) {
+            bail!(
+                "'kitbag new' writes into a profile directory on this machine, not a git source; clone or copy {src} first, edit the copy, and apply that"
+            );
+        }
+        bail!("{src} is not a directory; give the profile directory to add to");
+    }
+    let (label, rel, content) = match kind {
+        NewKind::Rule => ("rule", format!("rules/{name}.md"), NEW_RULE.to_string()),
+        NewKind::Command => (
+            "command",
+            format!("commands/{name}.md"),
+            NEW_COMMAND.to_string(),
+        ),
+        NewKind::Skill => ("skill", format!("skills/{name}/SKILL.md"), new_skill(name)),
+    };
+    let target = crate::plan_fs::join_rel(dir, &rel);
+    let skill_dir = crate::plan_fs::join_rel(dir, &format!("skills/{name}"));
+    if crate::plan_fs::present(&target)
+        || (kind == NewKind::Skill && crate::plan_fs::present(&skill_dir))
+    {
+        bail!("{rel} already exists; not overwriting");
+    }
+    if dry_run {
+        println!("Would create {rel}");
+        print!("{content}");
+        return Ok(0);
+    }
+    crate::plan_fs::write_owned_file(dir, &rel, content.as_bytes())?;
+    println!("{} {label} '{name}'", paint(GREEN, "Created"));
+    println!("  {}", target.display());
+    println!("Next: kitbag doctor {src}");
+    Ok(0)
+}
 
 /// Refuses a `--name` the profile could not be loaded with.
 fn check_name_flag(name: Option<&str>) -> Result<()> {
