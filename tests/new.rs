@@ -70,10 +70,28 @@ fn dry_run_writes_nothing() {
 fn invalid_names_are_refused() {
     let sb = Sandbox::empty();
     profile(&sb);
-    for bad in ["../x", "a b", ".hidden", "name.", ""] {
-        new(&sb, &["rule", bad, "p"]).code(2);
+    for bad in [
+        "../x", "a b", ".hidden", "name.", "", "con", "nul", "aux", "CON",
+    ] {
+        for kind in ["rule", "skill", "command"] {
+            new(&sb, &[kind, bad, "p"]).code(2);
+        }
     }
     assert!(!sb.path("p/rules/x.md").exists());
     assert!(!sb.path("x.md").exists());
     assert_eq!(fs::read_dir(sb.path("p/rules")).unwrap().count(), 1);
+    for gone in [
+        "rules/con.md",
+        "rules/nul.md",
+        "skills/con",
+        "commands/aux.md",
+    ] {
+        assert!(!sb.path(&format!("p/{gone}")).exists(), "{gone}");
+    }
+    sb.cli()
+        .arg("doctor")
+        .arg("p")
+        .current_dir(sb.path(""))
+        .assert()
+        .success();
 }

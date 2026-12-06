@@ -1154,6 +1154,9 @@ fn cmd_new(kind: NewKind, name: &str, profile: Option<&str>, dry_run: bool) -> R
             "{name}: names may only contain letters, digits, '.', '_' and '-', and may not start with one of the last three or end with '.'"
         );
     }
+    if crate::model::is_reserved_on_windows(name) {
+        bail!("{name} is a reserved device name on Windows; pick another name");
+    }
     let src = profile.unwrap_or(".");
     let dir = Path::new(src);
     if !dir.is_dir() {
