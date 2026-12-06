@@ -4,6 +4,8 @@
 //   node scripts/npm/build.mjs --version 0.1.0 --assets <dir> [--out <dir>] [--scope @axiomatic-aardvark]
 //
 // <dir> holds the release archives and their .sha256 files (`gh release download vX.Y.Z`).
+// The main package is the unscoped `kitbag`, so `npx kitbag` resolves; the platform packages live
+// under --scope, since the unscoped names are not ours to claim one per platform.
 // Output: one package per platform (holding only that platform's binary, selected by npm via
 // `os`/`cpu`) plus the main package, which lists them as optionalDependencies and ships a tiny
 // JS shim that execs the right binary. No install scripts: this is the esbuild/biome layout.
@@ -76,12 +78,12 @@ for (const [key, target] of Object.entries(PLATFORMS)) {
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify(
-      { name, ...common, description: `The ${key} binary for kitbag (installed automatically by ${scope}/kitbag).`, os: [os], cpu: [cpu], files: ["bin/"], preferUnplugged: true },
+      { name, ...common, description: `The ${key} binary for kitbag (installed automatically by kitbag).`, os: [os], cpu: [cpu], files: ["bin/"], preferUnplugged: true },
       null,
       2,
     ) + "\n",
   );
-  writeFileSync(join(dir, "README.md"), `# ${name}\n\nThe \`${target}\` binary of [kitbag](https://github.com/cargopete/kitbag). Install \`${scope}/kitbag\` instead; npm picks this package for you.\n`);
+  writeFileSync(join(dir, "README.md"), `# ${name}\n\nThe \`${target}\` binary of [kitbag](https://github.com/cargopete/kitbag). Install \`kitbag\` instead; npm picks this package for you.\n`);
   copyFileSync(join(here, "..", "..", "LICENSE"), join(dir, "LICENSE"));
   optionalDependencies[name] = version;
 }
@@ -94,7 +96,7 @@ writeFileSync(
   join(main, "package.json"),
   JSON.stringify(
     {
-      name: `${scope}/kitbag`,
+      name: "kitbag",
       ...common,
       description: "Pack your AI agent setup once, unpack it into any coding tool (Claude Code, Cursor, Codex CLI, Gemini CLI, Claude Desktop).",
       keywords: ["mcp", "claude-code", "cursor", "codex", "gemini-cli", "ai-agents", "dotfiles", "cli"],
@@ -109,4 +111,4 @@ writeFileSync(
 );
 copyFileSync(join(here, "..", "..", "README.md"), join(main, "README.md"));
 copyFileSync(join(here, "..", "..", "LICENSE"), join(main, "LICENSE"));
-console.log(`built ${Object.keys(PLATFORMS).length + 1} packages for ${scope}/kitbag@${version} in ${out}`);
+console.log(`built ${Object.keys(PLATFORMS).length + 1} packages for kitbag@${version} (platform packages under ${scope}) in ${out}`);
