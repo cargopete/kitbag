@@ -2254,6 +2254,28 @@ By default every tool that reads instruction files is shown; `--to` limits it, a
 (or `KITBAG_HOME`) points it at a sandbox. Under `--home`, Claude Code's managed policy file is
 not checked.
 
+## How much text does my profile load up front?
+
+Instructions, and the name and description of every rule and skill, are in the model's context
+before your first prompt. `kitbag doctor SOURCE --budget` counts them per tool (the numbers
+below are made up):
+
+```console
+$ kitbag doctor ~/dotfiles/kitbag --to claude,codex --budget
+Always-loaded text from 'example'
+  Claude Code  531 bytes, ~134 tokens
+    instructions instructions                     296 bytes  ~74 tokens
+    rule         rust                              20 bytes  ~5 tokens
+    skill        release-notes                    130 bytes  ~33 tokens
+```
+
+Bytes are UTF-8; tokens are about 4 characters each, rounded up, as for `--mcp-tokens`, and a
+tool's total is the sum of its items. Rule and skill bodies are not counted. A tool that has no
+home for rules or skills is not counted for them. A rule or skill with no description is listed
+as a warning, not a problem. `--json` prints one object with `tools` (`id`, `name`, `bytes`,
+`tokens`, `items`) and `findings`. The exit status is 0, or 1 when `--max-tokens N` is given and
+a tool's total is over N. It can't be combined with `--why` or `--mcp-tokens`.
+
 ## How many tokens do my MCP servers cost?
 
 Every MCP server's tool definitions are sent to the model before your first prompt.
@@ -2374,6 +2396,7 @@ aren't confirmed in official docs), and any conversion between tools.
 | `kitbag history [--json]` | List applies |
 | `kitbag doctor [SOURCE]` | Check installed tools' configs, a profile, required env vars, risky settings, interrupted applies |
 | `kitbag doctor [SOURCE] --mcp-tokens [--mcp-timeout SECS] [--allow-git-mcp [NAMES]] [--trust-source]` | Also start each local MCP server to list its tools, and estimate the tokens its tool definitions take up in each tool |
+| `kitbag doctor SOURCE --budget [--to IDS] [--max-tokens N] [--json]` | Bytes and estimated tokens of the always-loaded text (instructions, rule and skill descriptions) per tool; flags missing descriptions; exit 1 only over `--max-tokens` |
 | `kitbag doctor --why [DIR] [--to IDS]` | Which instruction files each tool loads in `DIR` (default: the current directory), in order, which it skips and why, and known traps |
 | `kitbag secrets list [FILE\|DIR] [--secrets-passphrase-file PATH \| --secrets-identity PATH]` | The variable names in an encrypted `secrets.age` (never values) |
 | `kitbag secrets set NAME [FILE\|DIR] --value-file PATH [--secrets-passphrase-file PATH \| --secrets-identity PATH --secrets-recipient KEY]` | Add or replace one variable in `secrets.age` (created if missing); the value comes from a file or stdin (`-`), never the command line, and is never shown |
