@@ -2257,15 +2257,15 @@ not checked.
 ## How much text does my profile load up front?
 
 Instructions, and the name and description of every rule and skill, are in the model's context
-before your first prompt. `kitbag doctor SOURCE --budget` counts them per tool (the numbers
-below are made up):
+before your first prompt. `kitbag doctor SOURCE --budget` counts them per tool:
 
 ```console
-$ kitbag doctor ~/dotfiles/kitbag --to claude,codex --budget
+$ kitbag doctor examples/profile --budget --to claude-code
 Always-loaded text from 'example'
   Claude Code  531 bytes, ~134 tokens
     instructions instructions                     296 bytes  ~74 tokens
     rule         rust                              20 bytes  ~5 tokens
+    rule         security-review                   85 bytes  ~22 tokens
     skill        release-notes                    130 bytes  ~33 tokens
 ```
 
