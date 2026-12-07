@@ -1,0 +1,32 @@
+name: setup-kitbag action
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    name: action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: ./.github/actions/setup-kitbag
+        with:
+          version: v0.1.13
+
+      - name: Installed version is the pinned one
+        run: kitbag --version | grep -F 0.1.13
+
+      - name: Apply and diff the example profile
+        run: |
+          export KITBAG_HOME="$(mktemp -d)"
+          kitbag apply examples/profile --to claude-code,cursor,codex --yes
+          kitbag diff examples/profile --to claude-code,cursor,codex --exit-code

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `.github/actions/setup-kitbag`, a composite GitHub Action that installs a pinned kitbag release through `install.sh` (checksum-verified) on Linux and macOS runners and adds it to `PATH`; a workflow runs it against `examples/profile` (#174)
 - `kitbag status SOURCE --check-source [--exit-code] [--json]` asks a git source whether it moved since the last apply, with `git ls-remote`: nothing is cloned or written. It prints the source, ref, recorded commit and the remote's head (a tag's peeled commit); `--exit-code` exits 1 when they differ. A commit pin never moves, a local directory has no commit and an unreachable source is an error, not a move (#173)
 - `kitbag new rule|skill|command NAME [PROFILE] [--dry-run]` writes a minimal valid `rules/NAME.md`, `commands/NAME.md` or `skills/NAME/SKILL.md` into a profile directory (default: the current one) and refuses to overwrite an existing item (#176)
 - `kitbag doctor SOURCE --budget [--to IDS] [--max-tokens N] [--json]` counts the text each tool always loads from a profile: its instructions plus the name and description of each rule and skill that applies to it, in UTF-8 bytes and estimated tokens (about 4 characters each), per tool and per item. Rules and skills with no description are flagged without failing the run; with `--max-tokens` it exits 1 when a tool's total is over the limit. Can't be combined with `--why` or `--mcp-tokens` (#172)

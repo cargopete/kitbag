@@ -98,6 +98,17 @@ Starting from scratch? `kitbag init my-profile` writes a commented starter profi
 at [`github:cargopete/dotagents`](https://github.com/cargopete/dotagents), which you can
 preview with `kitbag diff github:cargopete/dotagents --to all`.
 
+### GitHub Actions
+
+On a Linux or macOS runner, the repo's composite action installs a checksum-verified release.
+No release contains it yet, so pin to the first tag that does:
+
+```yaml
+- uses: cargopete/kitbag/.github/actions/setup-kitbag@<tag>
+  with:
+    version: v0.1.13 # empty = latest
+```
+
 ## Targets
 
 | Target id        | Tool              | Scopes        | MCP | Instructions | Rules      | Commands                | Skills | Agents | Output styles | Settings |
