@@ -1,0 +1,34 @@
+name: Set up kitbag
+description: >-
+  Install a pinned kitbag release with install.sh (checksum-verified) and add it to PATH.
+  Linux and macOS runners only; on Windows use install.ps1.
+inputs:
+  version:
+    description: Release tag to install, for example v0.1.13. Empty installs the latest release.
+    required: false
+    default: ""
+  install-dir:
+    description: Directory to put the kitbag binary in, which is then added to PATH.
+    required: false
+    default: ${{ runner.temp }}/kitbag/bin
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_INSTALL_DIR: ${{ inputs.install-dir }}
+      run: |
+        set -euo pipefail
+        ref="${INPUT_VERSION:-main}"
+        script="$(mktemp)"
+        curl --proto '=https' --tlsv1.2 -fsSL \
+          "https://raw.githubusercontent.com/cargopete/kitbag/${ref}/install.sh" -o "$script"
+        if [ -n "$INPUT_VERSION" ]; then
+          export KITBAG_VERSION="$INPUT_VERSION"
+        fi
+        export KITBAG_INSTALL_DIR="$INPUT_INSTALL_DIR"
+        sh "$script"
+        rm -f "$script"
+        echo "$INPUT_INSTALL_DIR" >> "$GITHUB_PATH"
+        "$INPUT_INSTALL_DIR/kitbag" --version
