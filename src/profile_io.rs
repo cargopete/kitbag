@@ -95,6 +95,8 @@ struct Manifest {
     #[serde(default)]
     hooks: Vec<Hook>,
     #[serde(default)]
+    ignore: Option<crate::model::Ignore>,
+    #[serde(default)]
     plugins: BTreeMap<String, crate::plugins::PluginSet>,
     #[serde(default)]
     editor: BTreeMap<String, crate::editor::EditorSet>,
@@ -197,6 +199,15 @@ pub fn parse_manifest(text: &str, file: &Path) -> Result<Profile, ProfileError> 
         }
     }
     issues.extend(crate::hooks::validate(&m.hooks, None));
+    if let Some(i) = &m.ignore {
+        for (n, p) in i.patterns.iter().enumerate() {
+            if p.trim().is_empty() || p.contains(['\n', '\r']) || p.trim_start().starts_with('#') {
+                issues.push(format!(
+                    "ignore.patterns[{n}]: must be one non-empty pattern per entry and not start with '#' (write \\# for a literal one)"
+                ));
+            }
+        }
+    }
     let (plugin_issues, plugin_warnings) = crate::plugins::validate(&mut m.plugins);
     issues.extend(plugin_issues);
     warnings.extend(plugin_warnings);
@@ -215,6 +226,7 @@ pub fn parse_manifest(text: &str, file: &Path) -> Result<Profile, ProfileError> 
         mcp_servers: m.mcp_servers,
         settings,
         hooks: m.hooks,
+        ignore: m.ignore,
         plugins: m.plugins,
         editor: m.editor,
         schemas,
@@ -840,6 +852,16 @@ pub fn manifest_toml(p: &Profile) -> String {
         }
         doc["targets"] = Item::Table(targets);
     }
+    if let Some(i) = &p.ignore {
+        let mut t = Table::new();
+        t.insert("enabled", value(i.enabled));
+        let mut a = toml_edit::Array::new();
+        for s in &i.patterns {
+            a.push(s.as_str());
+        }
+        t.insert("patterns", value(a));
+        doc["ignore"] = Item::Table(t);
+    }
     if !p.mcp_servers.is_empty() {
         let mut servers = Table::new();
         servers.set_implicit(true);
@@ -1040,6 +1062,16 @@ pub fn keep_hooks(new: &mut Profile, old: &Profile) -> usize {
     new.hooks.clone_from(&old.hooks);
     new.hook_files.clone_from(&old.hook_files);
     new.hooks.len()
+}
+
+/// Copy over `old`'s memory notes, for a capture that wasn't asked for memory
+/// (`--include memory`), so re-capturing doesn't silently drop them. Returns how many.
+pub fn keep_ignore(new: &mut Profile, old: &Profile) -> bool {
+    if new.ignore.is_some() || old.ignore.is_none() {
+        return false;
+    }
+    new.ignore.clone_from(&old.ignore);
+    true
 }
 
 /// Copy over `old`'s memory notes, for a capture that wasn't asked for memory

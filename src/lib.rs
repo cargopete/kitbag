@@ -19,6 +19,7 @@ pub mod editor;
 pub mod engine;
 pub mod frontmatter;
 pub mod hooks;
+pub mod ignore;
 pub mod mcp_tokens;
 pub mod memory;
 pub mod model;

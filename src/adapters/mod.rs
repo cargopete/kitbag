@@ -91,6 +91,8 @@ pub struct Env {
     /// Capture memory notes too (`capture --include memory`). Off by default:
     /// notes can hold personal or client details (see [`crate::memory`]).
     pub include_memory: bool,
+    /// Capture ignore files too (`capture --include ignore`). Off by default.
+    pub include_ignore: bool,
     /// Keep the values capture redacts, for the encrypted bundle
     /// (`capture --include secrets`). They stay in memory, on the redactions.
     pub include_secrets: bool,
@@ -489,6 +491,11 @@ pub trait Adapter: Sync {
     /// or the adapter declares no schemas. May name a schema that is not in
     /// [`Adapter::schemas`]: that is a format kitbag doesn't know.
     fn detect_schema(&self, _env: &Env) -> Option<String> {
+        None
+    }
+    /// The tool's own ignore file at this scope (see [`crate::ignore`]), if it
+    /// has one. Only for files whose name and place the vendor documents.
+    fn ignore_file(&self, _env: &Env) -> Option<PathBuf> {
         None
     }
     /// Read the tool's current setup into a (redacted) profile.

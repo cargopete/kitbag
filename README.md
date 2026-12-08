@@ -101,25 +101,25 @@ preview with `kitbag diff github:cargopete/dotagents --to all`.
 
 ## Targets
 
-| Target id        | Tool              | Scopes        | MCP | Instructions | Rules      | Commands                | Skills | Agents | Output styles | Settings |
-|------------------|-------------------|---------------|-----|--------------|------------|-------------------------|--------|--------|---------------|----------|
-| `claude-code`    | Claude Code       | user, project | ✓   | ✓            | ✓          | ✓                       | ✓      | ✓      | ✓             | ✓        |
-| `cursor`         | Cursor            | user, project | ✓   | project      | project    | ✓                       | ✓      | ✓      | -             | user     |
-| `codex`          | OpenAI Codex CLI  | user, project | ✓   | ✓            | folded     | user                    | ✓      | ✓      | -             | ✓        |
-| `gemini-cli`     | Gemini CLI        | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        |
-| `claude-desktop` | Claude Desktop    | user          | ✓ (local servers) | -  | -          | -                       | -      | -      | -             | -        |
-| `antigravity`    | Google Antigravity | user, project | ✓  | ✓            | ✓          | as skills               | ✓      | ✓      | -             | -        |
-| `opencode`       | opencode          | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        |
-| `copilot`        | GitHub Copilot (CLI, VS Code) | user, project | ✓ | ✓    | ✓          | project; user as skills | ✓      | ✓      | -             | user     |
-| `grok-build`     | Grok Build        | user, project | ✓   | ✓            | ✓*         | ✓                       | ✓      | -      | -             | -        |
-| `windsurf`       | Windsurf          | user, project | user | ✓           | project    | ✓                       | project | -     | -             | -        |
-| `zed`            | Zed               | user, project | ✓   | ✓            | -          | -                       | ✓      | -      | -             | user     |
-| `hermes`         | Hermes Agent      | user, project | user | ✓           | -          | -                       | ✓      | -      | user          | user     |
-| `amp`            | Amp               | user, project | ✓   | ✓            | -          | as skills               | ✓      | -      | -             | user     |
-| `cline`          | Cline             | user, project | user | ✓           | ✓          | ✓                       | ✓      | -      | -             | -        |
-| `roo`            | Roo Code (alias: `roo-code`) | user, project | ✓ | ✓    | ✓          | ✓                       | ✓      | -      | -             | -        |
-| `continue`       | Continue          | user, project | ✓   | ✓            | project    | user                    | -      | -      | -             | -        |
-| `vscode`         | VS Code (editor; `[editor.vscode]`) | user | -  | -            | -          | -                       | -      | -      | -             | user     |
+| Target id        | Tool              | Scopes        | MCP | Instructions | Rules      | Commands                | Skills | Agents | Output styles | Settings | Ignore file |
+|------------------|-------------------|---------------|-----|--------------|------------|-------------------------|--------|--------|---------------|----------|-------------|
+| `claude-code`    | Claude Code       | user, project | ✓   | ✓            | ✓          | ✓                       | ✓      | ✓      | ✓             | ✓        | - |
+| `cursor`         | Cursor            | user, project | ✓   | project      | project    | ✓                       | ✓      | ✓      | -             | user     | project: `.cursorignore` |
+| `codex`          | OpenAI Codex CLI  | user, project | ✓   | ✓            | folded     | user                    | ✓      | ✓      | -             | ✓        | - |
+| `gemini-cli`     | Gemini CLI        | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        | project: `.geminiignore` |
+| `claude-desktop` | Claude Desktop    | user          | ✓ (local servers) | -  | -          | -                       | -      | -      | -             | -        | - |
+| `antigravity`    | Google Antigravity | user, project | ✓  | ✓            | ✓          | as skills               | ✓      | ✓      | -             | -        | - |
+| `opencode`       | opencode          | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        | - |
+| `copilot`        | GitHub Copilot (CLI, VS Code) | user, project | ✓ | ✓    | ✓          | project; user as skills | ✓      | ✓      | -             | user     | - |
+| `grok-build`     | Grok Build        | user, project | ✓   | ✓            | ✓*         | ✓                       | ✓      | -      | -             | -        | - |
+| `windsurf`       | Windsurf          | user, project | user | ✓           | project    | ✓                       | project | -     | -             | -        | project: `.codeiumignore` |
+| `zed`            | Zed               | user, project | ✓   | ✓            | -          | -                       | ✓      | -      | -             | user     | - |
+| `hermes`         | Hermes Agent      | user, project | user | ✓           | -          | -                       | ✓      | -      | user          | user     | - |
+| `amp`            | Amp               | user, project | ✓   | ✓            | -          | as skills               | ✓      | -      | -             | user     | - |
+| `cline`          | Cline             | user, project | user | ✓           | ✓          | ✓                       | ✓      | -      | -             | -        | project: `.clineignore` |
+| `roo`            | Roo Code (alias: `roo-code`) | user, project | ✓ | ✓    | ✓          | ✓                       | ✓      | -      | -             | -        | project: `.rooignore` |
+| `continue`       | Continue          | user, project | ✓   | ✓            | project    | user                    | -      | -      | -             | -        | - |
+| `vscode`         | VS Code (editor; `[editor.vscode]`) | user | -  | -            | -          | -                       | -      | -      | -             | user     | - |
 
 `claude` is accepted as an alias for `claude-code` wherever a target id is given (`--to`,
 `--from`, `targets`, `disabled_on`, and `[settings.claude]`, read as `[settings.claude-code]`;
@@ -1062,6 +1062,29 @@ you added yourself are not looked at. Hook commands are never resolved from the 
 kitbag: `${VAR}` stays in the command for the shell to expand, so no hook file holds a secret
 kitbag resolved. Shell scripts need LF line endings to run; on Windows keep `hooks/*.sh` as LF
 (`* text eol=lf` in the profile's `.gitattributes`).
+
+### Ignore list: `[ignore]` (opt-in)
+
+An ignore list keeps files (secrets, build output, large folders) out of an AI tool's context. It is
+off by default. Two switches, both yours:
+
+- `kitbag capture --include ignore` reads the ignore file of each captured tool that has one (see
+  the **Ignore file** column in [Targets](#targets)) into one list, in first-seen order without
+  duplicates, and turns it on.
+- `enabled = true` in the manifest lets `apply` write the list:
+
+```toml
+[ignore]
+enabled = true
+patterns = [".env", "dist/", "node_modules/"]
+```
+
+Patterns use `.gitignore` syntax, one per entry, none starting with `#` (write `\#`). `apply` puts
+them in a `# kitbag:begin` / `# kitbag:end` block in the tool's ignore file; lines you wrote outside
+it stay. It goes through the usual plan, backup and `kitbag undo`. The files are project scope only;
+a tool without one (every tool marked `-`), or any tool at user scope, gets a warning and is skipped.
+A recapture without `--include ignore` keeps the list already in the profile. The file names are the
+vendors' own; Aider's `.aiderignore` is not covered because kitbag has no Aider target.
 
 ### Memory notes: `memory/` (opt-in)
 

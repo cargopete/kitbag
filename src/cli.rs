@@ -444,6 +444,8 @@ enum Include {
     Hooks,
     /// Memory notes: Claude Code auto memory, Codex memories, Hermes MEMORY.md and USER.md
     Memory,
+    /// Ignore files (.cursorignore, .geminiignore ...), into the profile's [ignore] list
+    Ignore,
     /// The redacted secret values, age-encrypted in secrets.age
     Secrets,
 }
@@ -781,6 +783,7 @@ fn context(home_flag: Option<&Path>, place: Option<&Place>) -> Result<Ctx> {
             os: Os::current(),
             include_hooks: false,
             include_memory: false,
+            include_ignore: false,
             include_secrets: false,
             bundle: Default::default(),
         },
@@ -883,6 +886,7 @@ pub fn run(cli: Cli) -> Result<i32> {
             let mut ctx = context(home, Some(&place))?;
             ctx.env.include_hooks = include.contains(&Include::Hooks);
             ctx.env.include_memory = include.contains(&Include::Memory);
+            ctx.env.include_ignore = include.contains(&Include::Ignore);
             ctx.env.include_secrets = include.contains(&Include::Secrets);
             if seal.is_set() && !ctx.env.include_secrets {
                 bail!(
@@ -1426,6 +1430,15 @@ fn cmd_capture(
                 ),
             });
         }
+    }
+    if let Some(old) = old.as_ref().filter(|_| !env.include_ignore)
+        && profile_io::keep_ignore(&mut r.profile, old)
+    {
+        r.notes.push(adapters::Note {
+            level: adapters::Level::Info,
+            target: PROFILE_NOTE.to_string(),
+            message: "kept the [ignore] list of the existing profile: ignore files are only captured with --include ignore".to_string(),
+        });
     }
     if let Some(old) = old.as_ref().filter(|_| env.include_memory) {
         crate::memory::keep_settings(&mut r.profile, old);

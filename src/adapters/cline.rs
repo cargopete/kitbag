@@ -216,6 +216,10 @@ impl Adapter for Cline {
         }
     }
 
+    fn ignore_file(&self, env: &Env) -> Option<std::path::PathBuf> {
+        (env.scope == Scope::Project).then(|| env.project.join(".clineignore"))
+    }
+
     fn capture(&self, env: &Env) -> Result<Captured> {
         let mut cap = Captured::for_env(env);
 

@@ -266,6 +266,10 @@ impl Adapter for Cursor {
         }
     }
 
+    fn ignore_file(&self, env: &Env) -> Option<std::path::PathBuf> {
+        (env.scope == Scope::Project).then(|| env.project.join(".cursorignore"))
+    }
+
     fn capture(&self, env: &Env) -> Result<Captured> {
         let mut cap = Captured::for_env(env);
         let p = paths(env);

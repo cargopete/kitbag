@@ -274,6 +274,9 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
     if env.include_memory {
         crate::memory::capture(targets, env, &mut out)?;
     }
+    if env.include_ignore {
+        crate::ignore::capture(targets, env, &mut out);
+    }
     dedupe_env_vars(&mut out);
     out.profile.sort();
     Ok(out)
@@ -590,6 +593,7 @@ pub fn plan(
         applied.push(a.id().to_string());
     }
     crate::memory::plan(profile, &applied, env, &mut work)?;
+    crate::ignore::plan(profile, &applied, env, opts, &mut work)?;
     let file_writes: Vec<FileWrite> = work
         .file_writes
         .iter()
