@@ -24,6 +24,7 @@ pub mod memory;
 pub mod model;
 pub mod oauth;
 pub mod oauth_tokens;
+pub mod permissions;
 pub mod plan_fs;
 pub mod plugins;
 pub mod policy;

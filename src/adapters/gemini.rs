@@ -36,6 +36,88 @@ const MANAGED_KEYS: &[&str] = &["command", "args", "env", "cwd", "url", "httpUrl
 
 pub struct GeminiCli;
 
+/// The profile's `[permissions]` as `tools.allowed` and `tools.exclude`. Rules
+/// Gemini CLI can't hold (`ask`, per-path rules) are named in the plan.
+fn write_permissions(
+    work: &mut Work,
+    profile: &Profile,
+    opts: &ApplyOptions,
+    path: &std::path::Path,
+) -> Result<()> {
+    let perms = &profile.permissions;
+    if perms.is_empty() {
+        return Ok(());
+    }
+    let mut lists: [(&str, Vec<String>); 2] = [("allowed", Vec::new()), ("exclude", Vec::new())];
+    for (list, rules, slot) in [("allow", &perms.allow, 0), ("deny", &perms.deny, 1)] {
+        for r in rules {
+            if crate::secrets::has_redaction_marker(r) {
+                work.warn(
+                    ID,
+                    format!(
+                        "permissions.{list}: rule {r:?} was redacted on capture and is not applied"
+                    ),
+                );
+                continue;
+            }
+            match crate::permissions::gemini_entries(r, list == "allow") {
+                Ok(entries) => {
+                    for e in entries {
+                        if !lists[slot].1.contains(&e) {
+                            lists[slot].1.push(e);
+                        }
+                    }
+                }
+                Err(why) => work.warn(
+                    ID,
+                    format!("permissions.{list}: rule {r:?} not applied: {why}"),
+                ),
+            }
+        }
+    }
+    for r in &perms.ask {
+        work.warn(
+            ID,
+            format!("permissions.ask: rule {r:?} not applied: Gemini CLI has no ask list, so it keeps asking unless a tool is allowed"),
+        );
+    }
+    let mut tools = Map::new();
+    for (key, list) in lists {
+        if !list.is_empty() {
+            tools.insert(key.into(), json!(list));
+        }
+    }
+    if tools.is_empty() {
+        return Ok(());
+    }
+    let mut settings = Map::new();
+    settings.insert("tools".into(), Value::Object(tools));
+    merge_json_settings(work, path, &settings, opts, ID)
+}
+
+/// `tools.allowed` and `tools.exclude` as the profile's `[permissions]`.
+fn capture_permissions(cap: &mut Captured, doc: &Map<String, Value>) {
+    let tools = doc.get("tools");
+    let read = |key| -> Vec<String> {
+        string_list(tools.and_then(|t| t.get(key)))
+            .iter()
+            .filter_map(|e| crate::permissions::from_gemini(e))
+            .collect()
+    };
+    let mut got = crate::permissions::Permissions {
+        allow: read("allowed"),
+        deny: read("exclude"),
+        ..Default::default()
+    };
+    // Rules can carry secrets, like any shell command line.
+    for list in [&mut got.allow, &mut got.deny] {
+        let mut v = json!(list.clone());
+        crate::secrets::redact_json_strings(&mut v);
+        *list = string_list(Some(&v));
+    }
+    cap.profile.permissions.union(&got);
+}
+
 struct Paths {
     settings: PathBuf,
     instructions: PathBuf,
@@ -254,6 +336,7 @@ impl Adapter for GeminiCli {
             }
             if let Value::Object(doc) = &doc {
                 pick_settings(&mut cap, ID, doc);
+                capture_permissions(&mut cap, doc);
                 if let Some(f) = doc.get("context").and_then(|c| c.get("fileName"))
                     && f != "GEMINI.md"
                 {
@@ -354,6 +437,7 @@ impl Adapter for GeminiCli {
         )?;
         let settings = safe_settings(profile, ID, work);
         merge_json_settings(work, &p.settings, &settings, opts, ID)?;
+        write_permissions(work, profile, opts, &p.settings)?;
         if let Some(skipped) = off_names {
             let enabled: Vec<String> = servers.iter().map(|(n, _)| n.clone()).collect();
             super::common::sync_off_list(

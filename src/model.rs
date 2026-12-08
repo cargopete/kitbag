@@ -703,6 +703,8 @@ pub struct Profile {
     pub description: Option<String>,
     pub mcp_servers: BTreeMap<String, McpServer>,
     pub settings: Settings,
+    /// The portable allow / ask / deny rules (`[permissions]`, see [`crate::permissions`]).
+    pub permissions: crate::permissions::Permissions,
     pub instructions: Option<String>,
     pub rules: Vec<Rule>,
     pub commands: Vec<Command>,
@@ -743,6 +745,7 @@ impl Profile {
     pub fn is_empty(&self) -> bool {
         self.mcp_servers.is_empty()
             && self.settings.is_empty()
+            && self.permissions.is_empty()
             && self.instructions.is_none()
             && self.rules.is_empty()
             && self.commands.is_empty()

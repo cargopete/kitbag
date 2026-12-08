@@ -101,25 +101,25 @@ preview with `kitbag diff github:cargopete/dotagents --to all`.
 
 ## Targets
 
-| Target id        | Tool              | Scopes        | MCP | Instructions | Rules      | Commands                | Skills | Agents | Output styles | Settings |
-|------------------|-------------------|---------------|-----|--------------|------------|-------------------------|--------|--------|---------------|----------|
-| `claude-code`    | Claude Code       | user, project | ✓   | ✓            | ✓          | ✓                       | ✓      | ✓      | ✓             | ✓        |
-| `cursor`         | Cursor            | user, project | ✓   | project      | project    | ✓                       | ✓      | ✓      | -             | user     |
-| `codex`          | OpenAI Codex CLI  | user, project | ✓   | ✓            | folded     | user                    | ✓      | ✓      | -             | ✓        |
-| `gemini-cli`     | Gemini CLI        | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        |
-| `claude-desktop` | Claude Desktop    | user          | ✓ (local servers) | -  | -          | -                       | -      | -      | -             | -        |
-| `antigravity`    | Google Antigravity | user, project | ✓  | ✓            | ✓          | as skills               | ✓      | ✓      | -             | -        |
-| `opencode`       | opencode          | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        |
-| `copilot`        | GitHub Copilot (CLI, VS Code) | user, project | ✓ | ✓    | ✓          | project; user as skills | ✓      | ✓      | -             | user     |
-| `grok-build`     | Grok Build        | user, project | ✓   | ✓            | ✓*         | ✓                       | ✓      | -      | -             | -        |
-| `windsurf`       | Windsurf          | user, project | user | ✓           | project    | ✓                       | project | -     | -             | -        |
-| `zed`            | Zed               | user, project | ✓   | ✓            | -          | -                       | ✓      | -      | -             | user     |
-| `hermes`         | Hermes Agent      | user, project | user | ✓           | -          | -                       | ✓      | -      | user          | user     |
-| `amp`            | Amp               | user, project | ✓   | ✓            | -          | as skills               | ✓      | -      | -             | user     |
-| `cline`          | Cline             | user, project | user | ✓           | ✓          | ✓                       | ✓      | -      | -             | -        |
-| `roo`            | Roo Code (alias: `roo-code`) | user, project | ✓ | ✓    | ✓          | ✓                       | ✓      | -      | -             | -        |
-| `continue`       | Continue          | user, project | ✓   | ✓            | project    | user                    | -      | -      | -             | -        |
-| `vscode`         | VS Code (editor; `[editor.vscode]`) | user | -  | -            | -          | -                       | -      | -      | -             | user     |
+| Target id        | Tool              | Scopes        | MCP | Instructions | Rules      | Commands                | Skills | Agents | Output styles | Settings | Permissions |
+|------------------|-------------------|---------------|-----|--------------|------------|-------------------------|--------|--------|---------------|----------|-------------|
+| `claude-code`    | Claude Code       | user, project | ✓   | ✓            | ✓          | ✓                       | ✓      | ✓      | ✓             | ✓        | allow, ask, deny |
+| `cursor`         | Cursor            | user, project | ✓   | project      | project    | ✓                       | ✓      | ✓      | -             | user     | - |
+| `codex`          | OpenAI Codex CLI  | user, project | ✓   | ✓            | folded     | user                    | ✓      | ✓      | -             | ✓        | user: shell rules |
+| `gemini-cli`     | Gemini CLI        | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        | allow, deny |
+| `claude-desktop` | Claude Desktop    | user          | ✓ (local servers) | -  | -          | -                       | -      | -      | -             | -        | - |
+| `antigravity`    | Google Antigravity | user, project | ✓  | ✓            | ✓          | as skills               | ✓      | ✓      | -             | -        | - |
+| `opencode`       | opencode          | user, project | ✓   | ✓            | folded     | ✓                       | ✓      | ✓      | -             | ✓        | - |
+| `copilot`        | GitHub Copilot (CLI, VS Code) | user, project | ✓ | ✓    | ✓          | project; user as skills | ✓      | ✓      | -             | user     | - |
+| `grok-build`     | Grok Build        | user, project | ✓   | ✓            | ✓*         | ✓                       | ✓      | -      | -             | -        | - |
+| `windsurf`       | Windsurf          | user, project | user | ✓           | project    | ✓                       | project | -     | -             | -        | - |
+| `zed`            | Zed               | user, project | ✓   | ✓            | -          | -                       | ✓      | -      | -             | user     | - |
+| `hermes`         | Hermes Agent      | user, project | user | ✓           | -          | -                       | ✓      | -      | user          | user     | - |
+| `amp`            | Amp               | user, project | ✓   | ✓            | -          | as skills               | ✓      | -      | -             | user     | - |
+| `cline`          | Cline             | user, project | user | ✓           | ✓          | ✓                       | ✓      | -      | -             | -        | - |
+| `roo`            | Roo Code (alias: `roo-code`) | user, project | ✓ | ✓    | ✓          | ✓                       | ✓      | -      | -             | -        | - |
+| `continue`       | Continue          | user, project | ✓   | ✓            | project    | user                    | -      | -      | -             | -        | - |
+| `vscode`         | VS Code (editor; `[editor.vscode]`) | user | -  | -            | -          | -                       | -      | -      | -             | user     | - |
 
 `claude` is accepted as an alias for `claude-code` wherever a target id is given (`--to`,
 `--from`, `targets`, `disabled_on`, and `[settings.claude]`, read as `[settings.claude-code]`;
@@ -554,6 +554,35 @@ skill scripts are not made executable, unless you pass the same flag. The warnin
 names broad rules, judged case-insensitively and ignoring extra whitespace: bare tools (`Bash`, `Write`), any command (`Bash(*:*)`), the whole file system
 (`Read(//**)`, `Edit(~/**)`), shells, interpreters, package runners and containers with open
 arguments (`Bash(npx:*)`, `Bash(docker run:*)`), and piping into a shell (`… | sh`).
+
+### Permissions: `[permissions]`
+
+One allow / ask / deny list for tool use and shell commands, in Claude Code's rule syntax
+(`Tool` or `Tool(specifier)`), written to each tool that has a documented format for it:
+
+```toml
+[permissions]
+allow = ["Bash(npm test:*)", "Read(./docs/**)"]
+ask   = ["Bash(git push:*)"]
+deny  = ["Bash(rm -rf:*)", "Read(./.env)"]
+```
+
+| Target | Written to | Not carried |
+|---|---|---|
+| `claude-code` | `permissions.allow` / `ask` / `deny` of `settings.json` ([docs](https://code.claude.com/docs/en/permissions)), added to the user's rules | nothing |
+| `gemini-cli` | `tools.allowed` / `tools.exclude` of `settings.json`, with `run_shell_command(prefix)` and the tool names `read_file`, `write_file`, `replace`, `web_fetch` ([docs](https://geminicli.com/docs/reference/configuration/)) | `ask`; rules with a path or domain; an exact `Bash(cmd)` in `allow` (Gemini CLI matches by prefix, so it would allow more) |
+| `codex` (user scope) | `rules/kitbag.rules` in the Codex home, one `prefix_rule(pattern = [...], decision = "allow" \| "prompt" \| "forbidden")` per shell rule ([docs](https://developers.openai.com/codex/rules)) | everything but `Bash(...)` rules; an exact `Bash(cmd)` in `allow` |
+
+The other targets are skipped: kitbag has no documented format it can write for them (some, such as
+Cursor, opencode and Zed, keep permissions in their own settings, which you can still carry with
+`[settings.<tool>]`). Applying a profile with `[permissions]` to one of them prints a `permissions
+unsupported` warning in the plan; so does a rule a supporting tool can't hold. `list-targets`
+shows the `permissions` column. A profile from a git or remote source loses its `allow` list
+(`ask` and `deny` only restrict) unless you pass `--allow-risky-settings`, like `permissions.allow`
+in `[settings.claude-code]`. `capture` reads `claude-code`'s three lists (rules for MCP tools,
+`mcp__server__tool`, stay `tools_deny`) and `gemini-cli`'s `tools.allowed` / `tools.exclude`
+into `[permissions]`; Codex's rules files are not read back. Capturing now moves those lists out
+of `[settings.claude-code]`. Removing a rule from the profile does not remove it from a tool.
 
 ### MCP OAuth: `[mcp_servers.<name>.oauth]`
 

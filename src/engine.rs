@@ -235,6 +235,7 @@ pub fn capture(targets: &[&dyn Adapter], env: &Env, name: &str) -> Result<Captur
         for (t, s) in c.profile.settings {
             merged.settings.entry(t).or_insert(s);
         }
+        merged.permissions.union(&c.profile.permissions);
         for (t, s) in c.profile.plugins {
             merged.plugins.entry(t).or_insert(s);
         }
@@ -584,6 +585,17 @@ pub fn plan(
             for h in &profile.hooks {
                 work.info(a.id(), format!("hook {}", crate::hooks::describe(h)));
             }
+        }
+        if !profile.permissions.is_empty() && crate::permissions::support(a.id(), env.scope) == "-"
+        {
+            work.warn(
+                a.id(),
+                format!(
+                    "permissions unsupported: kitbag has no documented permission format to write for {} at {} scope; its allow / ask / deny rules are not applied, so the tool asks or allows as it did before",
+                    a.name(),
+                    env.scope
+                ),
+            );
         }
         a.apply(profile, env, opts, &mut work)?;
         remove_disabled_items(&mut work, *a, env, opts, original, &skipped)?;
