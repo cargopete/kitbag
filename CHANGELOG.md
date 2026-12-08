@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The release workflow gains a `homebrew-smoke` job on macOS: it waits for the `cargopete/tap` formula to show the released version, runs `brew install cargopete/tap/kitbag`, fails unless `kitbag --version` matches the tag, and opens an issue on failure (#194)
 - `cargo binstall kitbag` now downloads the prebuilt release archive (Linux, macOS and Windows) instead of compiling, through `[package.metadata.binstall]` in `Cargo.toml`; a test fails if the URL template stops matching the names `release.yml` uploads (#189)
 - `kitbag status SOURCE --check-source [--exit-code] [--json]` asks a git source whether it moved since the last apply, with `git ls-remote`: nothing is cloned or written. It prints the source, ref, recorded commit and the remote's head (a tag's peeled commit); `--exit-code` exits 1 when they differ. A commit pin never moves, a local directory has no commit and an unreachable source is an error, not a move (#173)
 - `kitbag new rule|skill|command NAME [PROFILE] [--dry-run]` writes a minimal valid `rules/NAME.md`, `commands/NAME.md` or `skills/NAME/SKILL.md` into a profile directory (default: the current one) and refuses to overwrite an existing item (#176)
