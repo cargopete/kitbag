@@ -58,6 +58,48 @@ fn secrets_and_list_targets_each_have_their_own_description() {
 }
 
 #[test]
+fn target_help_lists_every_list_targets_id_and_alias() {
+    // #196: the id lists in --help were typed by hand and drifted.
+    let sb = Sandbox::empty();
+    let out = sb.cli().args(["list-targets", "--json"]).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let ids: Vec<String> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert!(ids.contains(&"vscode".to_string()), "{ids:?}");
+    for args in [
+        &["capture", "--help"][..],
+        &["apply", "--help"],
+        &["status", "--help"],
+        &["sync", "--help"],
+        &["disable", "--help"],
+        &["enable", "--help"],
+    ] {
+        let out = sb.cli().args(args).assert().success();
+        let help = String::from_utf8_lossy(&out.get_output().stdout)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for id in &ids {
+            assert!(help.contains(id.as_str()), "{args:?} lacks {id}: {help}");
+        }
+        assert!(
+            help.contains("grok-build (alias: grok)"),
+            "{args:?}: {help}"
+        );
+        assert!(
+            help.contains("claude-code (alias: claude)"),
+            "{args:?}: {help}"
+        );
+        assert!(help.contains("roo (alias: roo-code)"), "{args:?}: {help}");
+        assert!(!help.contains("continue (alias: grok)"), "{args:?}: {help}");
+    }
+}
+
+#[test]
 fn init_then_apply_then_undo() {
     let sb = Sandbox::empty();
     sb.cli()
