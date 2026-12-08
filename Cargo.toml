@@ -12,6 +12,22 @@ keywords = ["mcp", "ai", "agents", "claude-code", "cursor"]
 categories = ["command-line-utilities", "development-tools", "config"]
 exclude = ["/.github", "/tests/fixtures"]
 
+# `cargo binstall kitbag` downloads the release archive instead of compiling.
+# The names match what release.yml uploads (taiki-e/upload-rust-binary-action,
+# archive `kitbag-$target`, files at the archive root); tests/binstall.rs checks it.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/kitbag-{ target }.tar.gz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/kitbag-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/kitbag-{ target }.zip"
+pkg-fmt = "zip"
+
 [dependencies]
 age = { version = "0.12.1", features = ["ssh"] }
 anstream = "1.0.0"
