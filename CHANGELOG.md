@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 - `kitbag doctor SOURCE --budget [--to IDS] [--max-tokens N] [--json]` counts the text each tool always loads from a profile: its instructions plus the name and description of each rule and skill that applies to it, in UTF-8 bytes and estimated tokens (about 4 characters each), per tool and per item. Rules and skills with no description are flagged without failing the run; with `--max-tokens` it exits 1 when a tool's total is over the limit. Can't be combined with `--why` or `--mcp-tokens` (#172)
 - `[mcp_servers.x] tools_allow` / `tools_deny` (names or `*` / `?` globs, deny beats allow), translated for `claude-code` (deny only, in `permissions.deny`), `codex`, `gemini-cli`, `antigravity`, `copilot` (user file, allow list), `hermes` and `roo` (deny only), and read back by `capture`. Every other MCP target, and anything a supporting one can't express, gets an `unsupported` line in the plan; the server is then less restricted than the profile says. `list-targets` gains an `mcp-tool-filter` column. Capturing those keys changes what an existing setup's profile holds (#171)
 
+### Changed
+
+- The README is now a short page (what it is, install, quick start); the per-target tables, profile format, secrets model, safe-apply notes, command reference and format notes moved unchanged into one file per topic under `docs/`, linked from the README and from `docs/README.md`, with internal links and anchors updated (#193)
+
 ### Fixed
 
 - README: replaced the Continue blocks link with its customize overview and dropped the two Zed links (text threads, slash-command extensions) whose pages no longer exist (#195)
