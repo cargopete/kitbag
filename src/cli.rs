@@ -139,6 +139,31 @@ enum Cmd {
         #[command(flatten)]
         seal: SealArgs,
     },
+    /// Convert one tool's setup into other tools in one step, without a profile:
+    /// captures --from in memory (secrets redacted as 'capture' does), then shows
+    /// the plan and asks before writing --to
+    Convert {
+        /// Tool to read: an id (see 'list-targets'), or several comma-separated
+        #[arg(long, value_name = "IDS")]
+        from: String,
+        /// Tools to write: ids, comma-separated
+        #[arg(long, value_name = "IDS")]
+        to: String,
+        #[command(flatten)]
+        place: Place,
+        /// Write without asking
+        #[arg(short, long)]
+        yes: bool,
+        /// Show the full plan and diff, write nothing
+        #[arg(long)]
+        dry_run: bool,
+        /// Also keep the captured profile in this directory (by default none is
+        /// written: it only exists in a temporary folder while the command runs)
+        #[arg(long, value_name = "DIR")]
+        save_profile: Option<PathBuf>,
+        #[command(flatten)]
+        apply: ApplyArgs,
+    },
     /// Apply a profile: shows the plan, then asks before writing anything
     Apply {
         /// Profile or plugin directory, or a git URL to one
@@ -878,6 +903,24 @@ pub fn run(cli: Cli) -> Result<i32> {
             }
             cmd_capture(&ctx, &from, &out, name, force, prune, dry_run, &seal)
         }
+        Cmd::Convert {
+            from,
+            to,
+            place,
+            yes,
+            dry_run,
+            save_profile,
+            apply,
+        } => cmd_convert(
+            &context(home, Some(&place))?,
+            &from,
+            &to,
+            place,
+            yes,
+            dry_run,
+            save_profile.as_deref(),
+            &apply,
+        ),
         Cmd::Apply {
             source,
             targets,
@@ -2011,6 +2054,106 @@ fn remote_secrets(r: &RemoteArgs) -> Result<Option<remote::HostSecrets>> {
     };
     s.validate()?;
     Ok(Some(s))
+}
+
+/// `convert --from X --to Y`: capture in memory, apply straight away. The profile
+/// is saved to a temporary folder only so that the apply pipeline can read it
+/// (it holds env references, never secret values); `--save-profile DIR` keeps it.
+#[allow(clippy::too_many_arguments)]
+fn cmd_convert(
+    ctx: &Ctx,
+    from: &str,
+    to: &str,
+    place: Place,
+    yes: bool,
+    dry_run: bool,
+    save_profile: Option<&Path>,
+    apply: &ApplyArgs,
+) -> Result<i32> {
+    let env = &ctx.env;
+    let sources = select_targets(from, env, "from")?;
+    let dests = select_targets(to, env, "to")?;
+    if let Some(a) = sources
+        .iter()
+        .find(|a| dests.iter().any(|b| b.id() == a.id()))
+    {
+        bail!(
+            "'{}' is in both --from and --to; converting a tool onto itself changes nothing",
+            a.id()
+        );
+    }
+    let r = engine::capture(&sources, env, "convert")?;
+    let p = &r.profile;
+    println!(
+        "{} {} -> {} ({} scope)",
+        paint(BOLD, "Converting"),
+        sources
+            .iter()
+            .map(|a| a.id())
+            .collect::<Vec<_>>()
+            .join(", "),
+        dests.iter().map(|a| a.id()).collect::<Vec<_>>().join(", "),
+        env.scope
+    );
+    if !r.redactions.is_empty() {
+        println!(
+            "\n{}",
+            paint(
+                YELLOW,
+                "Secrets replaced with env references (set these when applying):"
+            )
+        );
+        for red in &r.redactions {
+            println!(
+                "  {}  ->  ${{{}}}  {}",
+                visible_line(&red.location),
+                paint(BOLD, visible_line(&red.env_var)),
+                paint(DIM, format!("({})", visible_line(red.reason)))
+            );
+        }
+    }
+    if !r.notes.is_empty() {
+        println!();
+        print_notes(&r.notes);
+    }
+    if p.is_empty() {
+        println!("\nNothing to convert: {from} holds nothing kitbag can carry.");
+        return Ok(0);
+    }
+    let tmp;
+    let dir: &Path = match save_profile {
+        Some(d) => d,
+        None => {
+            tmp = tempfile::Builder::new()
+                .prefix("kitbag-convert-")
+                .tempdir()?;
+            tmp.path()
+        }
+    };
+    profile_io::save(p, dir, false)?;
+    if save_profile.is_some() {
+        println!(
+            "\n{} {}",
+            paint(GREEN, "Wrote profile to"),
+            visible_line(&dir.display().to_string())
+        );
+    }
+    let targets = TargetArgs {
+        to: to.to_string(),
+        place,
+        path: None,
+        allow_insecure_source: false,
+        require_pin: false,
+    };
+    cmd_apply(
+        ctx,
+        &dir.display().to_string(),
+        &targets,
+        apply,
+        Mode::Apply { yes, dry_run },
+        None,
+        None,
+    )
 }
 
 fn cmd_apply(

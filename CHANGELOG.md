@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `kitbag convert --from IDS --to IDS [--scope] [--project DIR] [--yes] [--dry-run] [--save-profile DIR]` moves one tool's setup into others in one step: it captures the source in memory (secrets redacted as `capture` does), shows the plan, asks, and applies with backups, so `history` and `undo` work. No profile is kept unless `--save-profile` is given (#188)
 - The release workflow gains a `homebrew-smoke` job on macOS: it waits for the `cargopete/tap` formula to show the released version, runs `brew install cargopete/tap/kitbag`, fails unless `kitbag --version` matches the tag, and opens an issue on failure (#194)
 - `cargo binstall kitbag` now downloads the prebuilt release archive (Linux, macOS and Windows) instead of compiling, through `[package.metadata.binstall]` in `Cargo.toml`; a test fails if the URL template stops matching the names `release.yml` uploads (#189)
 - `kitbag status SOURCE --check-source [--exit-code] [--json]` asks a git source whether it moved since the last apply, with `git ls-remote`: nothing is cloned or written. It prints the source, ref, recorded commit and the remote's head (a tag's peeled commit); `--exit-code` exits 1 when they differ. A commit pin never moves, a local directory has no commit and an unreachable source is an error, not a move (#173)

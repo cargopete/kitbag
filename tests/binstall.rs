@@ -45,7 +45,10 @@ fn binstall_urls_match_release_asset_names() {
         let (url, fmt) = match meta["overrides"].get(&target) {
             Some(o) => (
                 o["pkg-url"].as_str().unwrap_or(default_url),
-                o.get("pkg-fmt").unwrap_or(&meta["pkg-fmt"]).as_str().unwrap(),
+                o.get("pkg-fmt")
+                    .unwrap_or(&meta["pkg-fmt"])
+                    .as_str()
+                    .unwrap(),
             ),
             None => (default_url, meta["pkg-fmt"].as_str().unwrap()),
         };
@@ -70,7 +73,10 @@ fn binstall_bin_dir_matches_archive_layout() {
         Some("{ bin }{ binary-ext }")
     );
     let rel = repo_file(".github/workflows/release.yml");
-    assert!(rel.contains("archive: kitbag-$target"), "archive name changed");
+    assert!(
+        rel.contains("archive: kitbag-$target"),
+        "archive name changed"
+    );
     assert!(rel.contains("tag") || rel.contains("v[0-9]"), "tag format");
 }
 
