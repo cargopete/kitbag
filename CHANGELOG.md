@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- README: replaced the Continue blocks link with its customize overview and dropped the two Zed links (text threads, slash-command extensions) whose pages no longer exist (#195)
 - `kitbag --help` gave `secrets` the description of `list-targets` as well as its own, and `list-targets` none; each now has its own (#181)
 - `capture`, `apply`, `status`, `sync`, `enable` and `disable --help` listed `vscode` nowhere and showed `(alias: grok)` after `continue` instead of `grok-build`; the target list in each is now built from the same table as `list-targets`, and a test pins them together (#196)
 

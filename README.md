@@ -1474,7 +1474,7 @@ a plugin by reference that kitbag could write without copying plugin code or run
   marketplace items by reference.
   ([marketplace](https://roocodeinc.github.io/Roo-Code/features/marketplace))
 - **Continue**: no plugin system; the hub's blocks (models, rules, MCP servers, prompts) are
-  configuration items that `config.yaml` references with `uses`, not code a tool installs. ([blocks](https://docs.continue.dev/hub/blocks/intro))
+  configuration items that `config.yaml` references with `uses`, not code a tool installs. ([blocks](https://docs.continue.dev/customize/overview))
 
 Every other target with a plugin or extension system is carried above or is one of these skips,
 except the one gap below. What each carried tool still
@@ -2563,8 +2563,8 @@ No further candidates are named here; open an issue for the tool you miss. Issue
   [prompts guide](https://docs.continue.dev/customize/deep-dives/prompts) and
   [config reference](https://docs.continue.dev/reference) (`invokable: true` in a markdown
   file, `prompts` in `config.yaml`) name no prompts folder, so only the `config.yaml` list is
-  written. Zed: its [text threads](https://zed.dev/docs/ai/text-threads) and
-  [extensions](https://zed.dev/docs/extensions/slash-commands) docs have slash commands only from
+  written. Zed: its text threads and
+  extensions docs have slash commands only from
   an extension (`extension.toml` plus code), not from a file kitbag could write, and the AI
   overview names no commands folder (a user-defined commands directory is only a feature request,
   zed-industries/zed discussion 57943). Antigravity workflows: see its note.
