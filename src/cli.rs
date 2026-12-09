@@ -97,9 +97,7 @@ enum Cmd {
     },
     /// Capture your current setup into a profile (secrets are redacted)
     Capture {
-        /// Targets to read: ids (comma-separated: claude-code (alias: claude), cursor,
-        /// codex, gemini-cli, claude-desktop, antigravity, opencode, copilot, grok-build, windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue
-        /// (alias: grok)), 'all' or 'detected'
+        #[arg(help = format!("Targets to read: ids (comma-separated: {}), 'all' or 'detected'", target_ids_help()))]
         #[arg(long, value_name = "IDS", default_value = "detected")]
         from: String,
         #[command(flatten)]
@@ -398,9 +396,7 @@ struct ToggleArgs {
     item: String,
     /// Profile directory [default: the current directory]
     profile: Option<String>,
-    /// Only for these tools: ids, comma-separated (claude-code (alias: claude),
-    /// cursor, codex, gemini-cli, claude-desktop, antigravity, opencode,
-    /// copilot, grok-build, windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue). Without it, every tool
+    #[arg(help = format!("Only for these tools: ids, comma-separated ({}). Without it, every tool is affected", target_ids_help()))]
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
     on: Vec<String>,
 }
@@ -439,9 +435,7 @@ struct Place {
 
 #[derive(Args, Debug, Clone)]
 struct TargetArgs {
-    /// Targets to write: ids (comma-separated: claude-code (alias: claude), cursor,
-    /// codex, gemini-cli, claude-desktop, antigravity, opencode, copilot, grok-build, windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue
-    /// (alias: grok)), 'all' or 'detected'
+    #[arg(help = format!("Targets to write: ids (comma-separated: {}), 'all' or 'detected'", target_ids_help()))]
     #[arg(long, value_name = "IDS", default_value = "detected")]
     to: String,
     #[command(flatten)]
@@ -537,10 +531,7 @@ struct RemoteArgs {
 
 #[derive(Args, Debug, Clone)]
 struct StatusArgs {
-    /// Targets to compare: ids (comma-separated: claude-code (alias: claude),
-    /// cursor, codex, gemini-cli, claude-desktop, antigravity, opencode, copilot, grok-build, windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue
-    /// (alias: grok)), 'all' or 'detected'
-    /// [default: detected; without PROFILE, every target applied to]
+    #[arg(help = format!("Targets to compare: ids (comma-separated: {}), 'all' or 'detected'\n[default: detected; without PROFILE, every target applied to]", target_ids_help()))]
     #[arg(long, value_name = "IDS")]
     to: Option<String>,
     #[command(flatten)]
@@ -576,10 +567,7 @@ struct StatusArgs {
 
 #[derive(Args, Debug, Clone)]
 struct SyncArgs {
-    /// Pull this target's edits to the managed instructions and rules back into
-    /// the profile (redacted, like capture), then apply them to the others;
-    /// ID is a target id (claude-code (alias: claude), cursor, codex, gemini-cli,
-    /// claude-desktop, antigravity, opencode, copilot, grok-build (alias: grok), windsurf, zed, hermes, amp, cline, roo (alias: roo-code), continue)
+    #[arg(help = format!("Pull this target's edits to the managed instructions and rules back into the profile (redacted, like capture), then apply them to the others; ID is a target id ({})", target_ids_help()))]
     #[arg(long, value_name = "ID")]
     from: Option<String>,
     /// With --from: also pull in what is only in that tool ('tool only' in
@@ -5218,6 +5206,27 @@ fn cmd_completions(shell: Shell) -> Result<i32> {
         Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.into()),
         _ => Ok(0),
     }
+}
+
+/// Every target id, each with its aliases, for `--help`. Built from the same
+/// table `list-targets` prints (`adapters::all()` and `adapters::ALIASES`).
+fn target_ids_help() -> String {
+    adapters::all()
+        .iter()
+        .map(|a| {
+            let aliases: Vec<&str> = adapters::ALIASES
+                .iter()
+                .filter(|(_, id)| *id == a.id())
+                .map(|(alias, _)| *alias)
+                .collect();
+            if aliases.is_empty() {
+                a.id().to_string()
+            } else {
+                format!("{} (alias: {})", a.id(), aliases.join(", "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {

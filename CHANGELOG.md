@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - `kitbag --help` gave `secrets` the description of `list-targets` as well as its own, and `list-targets` none; each now has its own (#181)
+- `capture`, `apply`, `status`, `sync`, `enable` and `disable --help` listed `vscode` nowhere and showed `(alias: grok)` after `continue` instead of `grok-build`; the target list in each is now built from the same table as `list-targets`, and a test pins them together (#196)
 
 ## [0.1.13] - 2026-12-02
 
