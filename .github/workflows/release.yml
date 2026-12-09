@@ -106,3 +106,39 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${GITHUB_REF_NAME}" install.sh install.ps1 --clobber
+
+  # The Homebrew tap (cargopete/homebrew-tap) is updated outside this repo, some time
+  # after the release is published. Wait for the formula to show this version, then
+  # install it and check `kitbag --version`. A failure turns this run red and opens an issue.
+  homebrew-smoke:
+    needs: binaries
+    runs-on: macos-latest
+    permissions:
+      issues: write # open an issue when the formula doesn't install
+    steps:
+      - name: Install from the tap and check the version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="${TAG#v}"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            brew update --quiet
+            have="$(brew info --json=v2 cargopete/tap/kitbag | python3 -c 'import json,sys; print(json.load(sys.stdin)["formulae"][0]["versions"]["stable"])')"
+            [ "$have" = "$want" ] && break
+            echo "tap has $have, waiting for $want (attempt $attempt)"
+            sleep 300
+          done
+          [ "$have" = "$want" ] || { echo "tap formula is still at $have, not $want"; exit 1; }
+          brew install cargopete/tap/kitbag
+          got="$(kitbag --version)"
+          echo "$got"
+          [ "$got" = "kitbag $want" ] || { echo "kitbag --version printed '$got', expected 'kitbag $want'"; exit 1; }
+      - name: Open an issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh issue create -R "${GITHUB_REPOSITORY}" \
+            --title "Homebrew tap formula failed to install ${TAG}" \
+            --body "The homebrew-smoke job of ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} could not install cargopete/tap/kitbag at ${TAG} and run kitbag --version."

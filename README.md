@@ -68,6 +68,7 @@ dotfiles or a team repo), and each tool gets it in its own native format.
 # Install (pick one)
 brew install cargopete/tap/kitbag
 cargo install kitbag
+cargo binstall kitbag    # prebuilt binary, no compiling
 npx kitbag
 curl -fsSL https://raw.githubusercontent.com/cargopete/kitbag/main/install.sh | sh
 
@@ -2389,6 +2390,7 @@ aren't confirmed in official docs), and any conversion between tools.
 | `kitbag capture [--from IDS] [-o DIR] [--dry-run] [--force] [--prune] [--include hooks,memory,secrets] [--secrets-passphrase-file PATH \| --secrets-recipient KEY]` | Read the current setup into a profile (secrets redacted). Writes only into a new or empty directory. `--force` replaces an existing profile's files and leaves anything else in the directory alone; the profile's MCP servers (and rules, commands, skills and agents with `targets` / `disabled_on`) found in no tool are kept unless `--prune`. With several tools, one whose config can't be read is reported and the rest are captured |
 | `kitbag disable ITEM [--on IDS] [PROFILE]`, `kitbag enable ...` | Turn an MCP server, rule, command, skill, agent or output style off or on for some tools (default: all) by editing its `targets` / `disabled_on` in a local profile; applies nothing |
 | `kitbag diff <SOURCE> [--to IDS] [--exit-code] [--secrets-from PATH] [--remote HOST [--remote-secrets-from HOST_PATH] [--remote-project HOST_PATH]]` | Show exactly what `apply` would change; never writes. With `--remote`, on that host over ssh ([details](#applying-on-a-remote-host-over-ssh)) |
+| `kitbag convert --from IDS --to IDS [--scope user\|project] [--project DIR] [--yes] [--dry-run] [--save-profile DIR]` | Move one tool's setup into others in one step, with no profile to manage: captures `--from` in memory (secrets redacted to `${VAR}` references exactly as `capture` does), shows the plan, asks, and writes `--to` with backups, so `history` lists it and `undo` reverts it. Nothing is kept on disk unless you pass `--save-profile DIR`. A tool can't be on both sides. Takes `apply`'s `--no-overwrite`, `--secrets`, `--allow-risky-settings` and `--apply-hooks` (hooks, memory and secrets bundles are not captured) |
 | `kitbag apply <SOURCE> [--to IDS] [--yes] [--dry-run] [--apply-hooks] [--secrets-from PATH] [--remote HOST [--remote-kitbag PATH \| --remote-download] [--remote-secrets-from HOST_PATH \| --remote-include-secrets-age] [--remote-project HOST_PATH]]` | Plan, confirm, write with backups; hooks only with `--apply-hooks` (and, from a git source, `--trust-source`). With `--remote`, copies the profile to the host over ssh and applies it there, with the host's own undo |
 | `kitbag inspect <SOURCE> [--to IDS] [--json]` | What a profile or plugin holds, what in it runs commands, reads env vars, installs executables or connects to the network, and (for the tools in `--to`, default `detected`) which files `apply` would write; never writes or starts anything |
 | `kitbag inspect <SOURCE> --scan [--threshold SEVERITY] [--format text\|json\|sarif]` | Scan the source's text for risky content; exits 1 on a finding at or over the threshold (default `high`). See [Scanning](#scanning-a-profile) |
