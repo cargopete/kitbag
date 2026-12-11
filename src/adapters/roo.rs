@@ -263,6 +263,10 @@ impl Adapter for Roo {
         }
     }
 
+    fn ignore_file(&self, env: &Env) -> Option<std::path::PathBuf> {
+        (env.scope == Scope::Project).then(|| env.project.join(".rooignore"))
+    }
+
     fn capture(&self, env: &Env) -> Result<Captured> {
         let mut cap = Captured::for_env(env);
         let file = mcp_file(env);

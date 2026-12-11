@@ -696,6 +696,19 @@ impl Skill {
 /// Tool-specific settings, keyed by target id, passed through after allow-listing.
 pub type Settings = BTreeMap<String, Map<String, Value>>;
 
+/// The profile's ignore list: patterns (`.gitignore` syntax) that keep files
+/// out of an AI tool's context. Opt-in: nothing is written to a tool's ignore
+/// file unless `enabled` is true (see [`crate::ignore`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ignore {
+    /// Write the patterns to the ignore file of each tool that has one.
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub patterns: Vec<String>,
+}
+
 /// A complete, secret-free agent setup.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Profile {
@@ -704,6 +717,8 @@ pub struct Profile {
     pub mcp_servers: BTreeMap<String, McpServer>,
     pub settings: Settings,
     pub instructions: Option<String>,
+    /// The ignore list (`[ignore]` in the manifest). Optional, off unless `enabled`.
+    pub ignore: Option<Ignore>,
     pub rules: Vec<Rule>,
     pub commands: Vec<Command>,
     pub skills: Vec<Skill>,
@@ -744,6 +759,7 @@ impl Profile {
         self.mcp_servers.is_empty()
             && self.settings.is_empty()
             && self.instructions.is_none()
+            && self.ignore.is_none()
             && self.rules.is_empty()
             && self.commands.is_empty()
             && self.skills.is_empty()

@@ -220,6 +220,10 @@ impl Adapter for GeminiCli {
         paths(env).settings.parent().is_some_and(|d| d.exists())
     }
 
+    fn ignore_file(&self, env: &Env) -> Option<std::path::PathBuf> {
+        (env.scope == Scope::Project).then(|| env.project.join(".geminiignore"))
+    }
+
     fn capture(&self, env: &Env) -> Result<Captured> {
         let mut cap = Captured::for_env(env);
         let p = paths(env);
