@@ -5388,6 +5388,7 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
                     "detected": a.scopes().contains(&env.scope) && a.detect(env),
                     "support": support,
                     "mcp_tool_filters": crate::tool_filter::support(a.id(), env.scope),
+                    "permissions": crate::permissions::support(a.id(), env.scope),
                     "locations": a.scopes().contains(&env.scope).then(|| a.locations(env).into_iter()
                         .map(|(k, p)| (k.to_string(), json!(p.display().to_string()))).collect::<serde_json::Map<_, _>>()),
                 })
@@ -5399,13 +5400,14 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
     println!("{}", paint(BOLD, format!("Targets ({} scope)", env.scope)));
     let header: Vec<&str> = Feature::ALL.iter().map(|f| f.as_str()).collect();
     println!(
-        "  {:<16} {:<9} {}mcp-tool-filter",
+        "  {:<16} {:<9} {}{:<16}permissions",
         "id",
         "detected",
         header
             .iter()
             .map(|h| format!("{h:<14}"))
-            .collect::<String>()
+            .collect::<String>(),
+        "mcp-tool-filter"
     );
     for a in adapters::all() {
         let in_scope = a.scopes().contains(&env.scope);
@@ -5421,16 +5423,17 @@ fn cmd_list_targets(ctx: &Ctx, as_json: bool) -> Result<i32> {
             .map(|f| format!("{:<14}", a.supports(env.scope, *f).as_str()))
             .collect();
         println!(
-            "  {:<16} {detected} {cells}{}",
+            "  {:<16} {detected} {cells}{:<16}{}",
             paint(CYAN, format!("{:<16}", a.id())),
-            crate::tool_filter::support(a.id(), env.scope)
+            crate::tool_filter::support(a.id(), env.scope),
+            crate::permissions::support(a.id(), env.scope)
         );
     }
     println!(
         "\n{}",
         paint(
             DIM,
-            "native = first-class support, folded = merged into the instructions file, - = not supported\nmcp-tool-filter: which of tools_allow / tools_deny reach the tool; glob = patterns too (* glob = `*` only)"
+            "native = first-class support, folded = merged into the instructions file, - = not supported\nmcp-tool-filter: which of tools_allow / tools_deny reach the tool; glob = patterns too (* glob = `*` only)\npermissions: the `[permissions]` allow / ask / deny rules a tool takes; (shell) = shell commands only, - = a warning in the plan"
         )
     );
     Ok(0)

@@ -50,8 +50,11 @@ fn claude_code_user_capture() {
     // Allow-listed settings only; env (with an API key) is never captured.
     assert_eq!(
         serde_json::Value::Object(p.settings["claude-code"].clone()),
-        json!({"model": "opus", "permissions": {"allow": ["Bash(npm test:*)"], "deny": ["Read(./.env)"]}})
+        json!({"model": "opus"})
     );
+    // Permission rules go to the profile's `[permissions]`, not kept twice.
+    assert_eq!(p.permissions.allow, ["Bash(npm test:*)"]);
+    assert_eq!(p.permissions.deny, ["Read(./.env)"]);
     let locations: Vec<&str> = r.redactions.iter().map(|x| x.location.as_str()).collect();
     assert_eq!(
         locations,

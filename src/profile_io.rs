@@ -93,6 +93,8 @@ struct Manifest {
     #[serde(default)]
     settings: BTreeMap<String, Map<String, Value>>,
     #[serde(default)]
+    permissions: crate::permissions::Permissions,
+    #[serde(default)]
     hooks: Vec<Hook>,
     #[serde(default)]
     plugins: BTreeMap<String, crate::plugins::PluginSet>,
@@ -196,6 +198,7 @@ pub fn parse_manifest(text: &str, file: &Path) -> Result<Profile, ProfileError> 
             ));
         }
     }
+    issues.extend(m.permissions.validate());
     issues.extend(crate::hooks::validate(&m.hooks, None));
     let (plugin_issues, plugin_warnings) = crate::plugins::validate(&mut m.plugins);
     issues.extend(plugin_issues);
@@ -214,6 +217,7 @@ pub fn parse_manifest(text: &str, file: &Path) -> Result<Profile, ProfileError> 
         description: m.description.filter(|d| !d.trim().is_empty()),
         mcp_servers: m.mcp_servers,
         settings,
+        permissions: m.permissions,
         hooks: m.hooks,
         plugins: m.plugins,
         editor: m.editor,
@@ -865,6 +869,23 @@ pub fn manifest_toml(p: &Profile) -> String {
             settings.insert(target, Item::Table(t));
         }
         doc["settings"] = Item::Table(settings);
+    }
+    if !p.permissions.is_empty() {
+        let mut t = Table::new();
+        for (key, rules) in [
+            ("allow", &p.permissions.allow),
+            ("ask", &p.permissions.ask),
+            ("deny", &p.permissions.deny),
+        ] {
+            if !rules.is_empty() {
+                let mut a = toml_edit::Array::new();
+                for r in rules {
+                    a.push(r.as_str());
+                }
+                t.insert(key, Item::Value(a.into()));
+            }
+        }
+        doc["permissions"] = Item::Table(t);
     }
     if !p.hooks.is_empty() {
         let mut hooks = toml_edit::ArrayOfTables::new();

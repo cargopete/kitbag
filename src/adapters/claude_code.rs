@@ -502,6 +502,85 @@ fn deny_tools(work: &mut Work, profile: &Profile, opts: &ApplyOptions, path: &Pa
     merge_json_settings(work, path, &settings, opts, ID)
 }
 
+/// The profile's `[permissions]` as `permissions.allow` / `ask` / `deny`, added
+/// to the user's rules. A rule that capture redacted is left out.
+fn write_permissions(
+    work: &mut Work,
+    profile: &Profile,
+    env: &Env,
+    opts: &ApplyOptions,
+    path: &Path,
+) -> Result<()> {
+    let mut perms = Map::new();
+    for (key, rules) in [
+        ("allow", &profile.permissions.allow),
+        ("ask", &profile.permissions.ask),
+        ("deny", &profile.permissions.deny),
+    ] {
+        let (marked, kept): (Vec<&String>, Vec<&String>) = rules
+            .iter()
+            .partition(|r| crate::secrets::has_redaction_marker(r));
+        for r in marked {
+            work.warn(
+                ID,
+                format!("permissions.{key}: rule {r:?} was redacted on capture and is not applied"),
+            );
+        }
+        if !kept.is_empty() {
+            perms.insert(key.into(), json!(kept));
+        }
+    }
+    if perms.is_empty() {
+        return Ok(());
+    }
+    let mut settings = Map::new();
+    settings.insert("permissions".into(), Value::Object(perms));
+    if let Some(text) = work.fs.read(path)? {
+        let doc = parse_value(Some(&text), path)?;
+        drop_equivalent_paths(&mut settings, &doc, env);
+    }
+    merge_json_settings(work, path, &settings, opts, ID)
+}
+
+/// Move the allow / ask / deny rules out of the captured `permissions` setting
+/// into the profile's `[permissions]`. The `mcp__` deny rules stay: they are
+/// the `tools_deny` of servers (see [`capture_denied_tools`]).
+fn capture_permissions(cap: &mut Captured) {
+    let Some(settings) = cap.profile.settings.get_mut(ID) else {
+        return;
+    };
+    let Some(Value::Object(perms)) = settings.get_mut("permissions") else {
+        return;
+    };
+    let mut taken = crate::permissions::Permissions::default();
+    for (key, list) in [
+        ("allow", &mut taken.allow),
+        ("ask", &mut taken.ask),
+        ("deny", &mut taken.deny),
+    ] {
+        let Some(Value::Array(rules)) = perms.get_mut(key) else {
+            continue;
+        };
+        rules.retain(|r| match r.as_str() {
+            Some(s) if !(key == "deny" && s.starts_with("mcp__")) => {
+                list.push(s.to_string());
+                false
+            }
+            _ => true,
+        });
+        if rules.is_empty() {
+            perms.remove(key);
+        }
+    }
+    if perms.is_empty() {
+        settings.remove("permissions");
+    }
+    if settings.is_empty() {
+        cap.profile.settings.remove(ID);
+    }
+    cap.profile.permissions.union(&taken);
+}
+
 /// Read the [`deny_tools`] rules back onto the captured servers.
 fn capture_denied_tools(cap: &mut Captured, path: &Path) -> Result<()> {
     let Some(text) = cap.read_config(path, ID)? else {
@@ -759,6 +838,7 @@ impl Adapter for ClaudeCode {
         if let Some(local) = &p.local_settings {
             note_local_output_style(&mut cap, local);
         }
+        capture_permissions(&mut cap);
         capture_denied_tools(&mut cap, &p.settings)?;
         Ok(cap)
     }
@@ -874,6 +954,7 @@ impl Adapter for ClaudeCode {
             drop_equivalent_paths(&mut settings, &doc, env);
         }
         merge_json_settings(work, &p.settings, &settings, opts, ID)?;
+        write_permissions(work, profile, env, opts, &p.settings)?;
         deny_tools(work, profile, opts, &p.settings)?;
         let claude_dir = match env.scope {
             Scope::User => config_dir(env),

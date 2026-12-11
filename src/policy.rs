@@ -998,6 +998,14 @@ fn joined_keys(keys: &[String]) -> String {
 /// description of each change.
 pub fn drop_risky_content(profile: &mut crate::model::Profile) -> Vec<String> {
     let mut out = Vec::new();
+    // Every allow rule skips a prompt; `ask` and `deny` only restrict, so they stay.
+    if !profile.permissions.allow.is_empty() {
+        out.push(format!(
+            "permissions.allow {}",
+            profile.permissions.allow.join(", ")
+        ));
+        profile.permissions.allow.clear();
+    }
     profile.agents.retain(|a| {
         let risks = agent_risks(a);
         if risks.is_empty() {
@@ -1094,6 +1102,12 @@ pub fn drop_memory(profile: &mut crate::model::Profile) -> Vec<String> {
 /// shell commands when used, and agents that start MCP servers of their own.
 pub fn risky_content(profile: &crate::model::Profile) -> Vec<String> {
     let mut out = Vec::new();
+    if !profile.permissions.allow.is_empty() {
+        out.push(format!(
+            "permissions.allow lets tools run without asking: {}",
+            profile.permissions.allow.join(", ")
+        ));
+    }
     for h in &profile.hooks {
         out.push(format!(
             "hook that runs by itself (applied only with --apply-hooks): {}",

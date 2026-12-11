@@ -30,9 +30,9 @@ use toml_edit::Item;
 use super::common::{
     MdKind, Resolver, add_agent, agent_files, capture_instructions, capture_markdown_dir,
     capture_skills_dir, import_server, merge_server_def, note_agent_keys, off_skipped_server,
-    record_server_write, safe_settings, server_entries, servers_for, set_enabled_false,
-    skill_with_required_frontmatter, skipped_servers, str_of, string_list, string_map, write_agent,
-    write_instructions, write_skill,
+    record_file, record_server_write, safe_settings, server_entries, servers_for,
+    set_enabled_false, skill_with_required_frontmatter, skipped_servers, str_of, string_list,
+    string_map, write_agent, write_instructions, write_owned, write_skill,
 };
 use super::{Adapter, ApplyOptions, Captured, Env, Feature, Scope, Support, Work};
 use crate::edit::keep_line_endings;
@@ -377,6 +377,50 @@ fn apply_agent(
     write_agent(work, &path, text.as_bytes(), opts, ID, &a.name)
 }
 
+/// The profile's `[permissions]` shell rules as `rules/kitbag.rules` in the
+/// Codex home (user scope only). A file of its own: Codex reads every
+/// `*.rules` file there, and kitbag leaves the user's alone.
+fn write_permissions(
+    work: &mut Work,
+    profile: &Profile,
+    env: &Env,
+    opts: &ApplyOptions,
+) -> Result<()> {
+    if profile.permissions.is_empty() || env.scope != Scope::User {
+        return Ok(());
+    }
+    let mut wanted = profile.permissions.clone();
+    for list in [&mut wanted.allow, &mut wanted.ask, &mut wanted.deny] {
+        list.retain(|r| {
+            let keep = !crate::secrets::has_redaction_marker(r);
+            if !keep {
+                work.warn(
+                    ID,
+                    format!("permissions: rule {r:?} was redacted on capture and is not applied"),
+                );
+            }
+            keep
+        });
+    }
+    let mut skipped = Vec::new();
+    let text = crate::permissions::codex_rules(&profile.name, &wanted, |r, why| {
+        skipped.push(format!("permissions.{r} not applied: {why}"));
+    });
+    for s in skipped {
+        work.warn(ID, s);
+    }
+    if !text.contains("prefix_rule(") {
+        return Ok(());
+    }
+    let path = codex_home(env).join("rules").join("kitbag.rules");
+    if write_owned(work, &path, text.as_bytes(), opts, ID, "permission rules")? {
+        work.changed_items
+            .push((ID.to_string(), "permissions".to_string()));
+        record_file(work, ID, &path, "permissions".to_string(), text.as_bytes());
+    }
+    Ok(())
+}
+
 impl Adapter for Codex {
     fn id(&self) -> &'static str {
         ID
@@ -487,6 +531,7 @@ impl Adapter for Codex {
         work: &mut Work,
     ) -> Result<()> {
         let p = paths(env);
+        write_permissions(work, profile, env, opts)?;
 
         let original = work.fs.read(&p.config)?;
         let mut doc = parse(original.as_deref(), &p.config)?;
