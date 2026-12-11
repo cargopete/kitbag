@@ -3,7 +3,7 @@
 //! An adapter knows where a tool keeps its configuration and how to translate
 //! between that and a [`Profile`]. Adapters never touch disk when applying:
 //! they plan writes into a [`PlanFs`] and report anything noteworthy as
-//! [`Note`]s. See `README.md` ("Adding an adapter") for a walkthrough.
+//! [`Note`]s. See `docs/adding-an-adapter.md` for a walkthrough.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
