@@ -69,7 +69,6 @@ dotfiles or a team repo), and each tool gets it in its own native format.
 brew install cargopete/tap/kitbag
 cargo install kitbag
 cargo binstall kitbag    # prebuilt binary, no compiling
-npx kitbag
 curl -fsSL https://raw.githubusercontent.com/cargopete/kitbag/main/install.sh | sh
 
 # See which tools kitbag found and what each supports
