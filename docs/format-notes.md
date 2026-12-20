@@ -391,6 +391,16 @@
   leaves them out. Output styles are carried for Claude Code and, as personalities, Hermes Agent (see
   [Output styles](rules-skills-agents.md#output-styles-output-stylesnamemd)), and `outputStyle` is kept even when it
   names a style kitbag has no file for.
+- **Kilo Code, Qwen Code, Junie, Augment, Factory Droid, Warp, Kiro and Trae** (added for #190):
+  Kilo Code expands `{env:VAR}` only in its trusted global config, so project MCP references are
+  written literally with a warning. Junie and Trae document no env-reference expansion for their
+  MCP files, so secrets there are resolved at apply time (or kept with `--secrets never`). Warp
+  reads a legacy `WARP.md` ahead of `AGENTS.md`, so a project that still has one shadows the
+  instructions kitbag writes, and the plan warns. Kiro's CLI and IDE are separate targets
+  (`kiro-cli`, `kiro-ide`) because their agent formats diverge (JSON vs markdown); everything
+  else they share. Augment rules have no globs, so a file-scoped rule becomes `agent_requested`.
+  Factory Droid's per-server `oauth` shape and Qwen Code's output styles are not carried, and
+  no hooks are written for any of these tools yet (see `src/adapters/hook_files.rs`).
 - **Encodings.** Capture reads UTF-8 (with or without a byte-order mark) and UTF-16 with a
   byte-order mark. Instructions, rules and commands in any other encoding are skipped with a
   warning. Skill supporting files are copied byte for byte. A UTF-8 byte-order mark at the

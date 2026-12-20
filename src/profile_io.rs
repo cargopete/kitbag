@@ -2124,7 +2124,7 @@ mod tests {
             p.warnings
         );
         assert!(p.warnings[0].contains(
-            "valid targets: claude-code, cursor, codex, gemini-cli, claude-desktop, antigravity, opencode, copilot, grok-build, windsurf, zed, hermes, amp, cline, roo, continue, vscode"
+            "valid targets: claude-code, cursor, codex, gemini-cli, claude-desktop, antigravity, opencode, copilot, grok-build, windsurf, zed, hermes, amp, cline, roo, continue, vscode, kilo, qwen-code, junie, augment, factory-droid, warp, kiro-cli, kiro-ide, trae"
         ));
         assert!(
             p.warnings[1].starts_with("mcp_servers.b: unknown target 'emacs' in 'disabled_on'")

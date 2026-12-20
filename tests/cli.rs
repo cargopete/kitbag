@@ -345,7 +345,16 @@ fn list_targets_json() {
             "cline",
             "roo",
             "continue",
-            "vscode"
+            "vscode",
+            "kilo",
+            "qwen-code",
+            "junie",
+            "augment",
+            "factory-droid",
+            "warp",
+            "kiro-cli",
+            "kiro-ide",
+            "trae"
         ]
     );
     assert_eq!(v[2]["support"]["rules"], "folded");

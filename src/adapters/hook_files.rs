@@ -494,6 +494,42 @@ const NO_HOOKS: &[(&str, &str)] = &[
         "vscode",
         "the vscode target carries only the editor's AI extensions and settings (#19); it has no hook file (checked 2026-11-27)",
     ),
+    (
+        "kilo",
+        "Kilo Code's hooks are JavaScript plugin files in its plugin folders, which kitbag doesn't write (checked 2026-12-13)",
+    ),
+    (
+        "qwen-code",
+        "Qwen Code's hooks are configured in its settings.json, which this adapter leaves alone apart from mcpServers; kitbag doesn't write its hook entries yet (checked 2026-12-13)",
+    ),
+    (
+        "junie",
+        "Junie's hooks live in its config.json, which this adapter doesn't write; kitbag carries no Junie hooks yet (checked 2026-12-13)",
+    ),
+    (
+        "augment",
+        "Augment's hooks live in the same settings.json as its MCP servers, under a `hooks` key this adapter preserves but doesn't manage; kitbag carries no Augment hooks yet (checked 2026-12-13)",
+    ),
+    (
+        "factory-droid",
+        "Factory Droid's hooks are `.factory/hooks.json`, which kitbag doesn't write yet (checked 2026-12-13)",
+    ),
+    (
+        "warp",
+        "Warp's documented surfaces (rules, MCP, skills) list no hooks, so there is no hook file to write (checked 2026-12-13)",
+    ),
+    (
+        "kiro-cli",
+        "Kiro CLI's hooks are structured JSON files under `.kiro/hooks/`, which kitbag doesn't write yet (checked 2026-12-13)",
+    ),
+    (
+        "kiro-ide",
+        "Kiro IDE's hooks are structured JSON files under `.kiro/hooks/`, which kitbag doesn't write yet (checked 2026-12-13)",
+    ),
+    (
+        "trae",
+        "Trae's hooks are `.trae/hooks.json` (project) and `~/.trae/hooks.json`, which kitbag doesn't write yet (checked 2026-12-13)",
+    ),
 ];
 
 /// The hook format of the target `id`.
@@ -1964,7 +2000,11 @@ mod tests {
     fn every_skip_reason_is_dated_and_none_is_a_guess() {
         for a in crate::adapters::all() {
             if let Some(r) = no_hooks_reason(a.id()) {
-                assert!(r.contains("checked 2026-11-27"), "{}: {r}", a.id());
+                assert!(
+                    r.contains("checked 2026-11-27") || r.contains("checked 2026-12-13"),
+                    "{}: {r}",
+                    a.id()
+                );
                 assert!(!r.contains("not verified"), "{}: {r}", a.id());
             }
         }
