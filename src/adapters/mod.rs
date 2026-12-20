@@ -17,6 +17,7 @@ use crate::secrets::{Redaction, RenderState};
 
 pub mod amp;
 pub mod antigravity;
+pub mod augment;
 pub mod claude_code;
 pub mod claude_desktop;
 pub mod cline;
@@ -25,13 +26,20 @@ pub mod common;
 pub mod continue_ide;
 pub mod copilot;
 pub mod cursor;
+pub mod factory_droid;
 pub mod gemini;
 pub mod grok_build;
 pub mod hermes;
 pub(crate) mod hook_files;
+pub mod junie;
+pub mod kilo;
+pub mod kiro;
 pub mod opencode;
+pub mod qwen_code;
 pub mod roo;
+pub mod trae;
 pub mod vscode;
+pub mod warp;
 pub mod windsurf;
 pub mod zed;
 
@@ -120,6 +128,7 @@ pub const LOCATION_VARS: &[&str] = &[
     "COPILOT_HOME",
     "CURSOR_CONFIG_DIR",
     "HERMES_HOME",
+    "KIRO_HOME",
     "XDG_CONFIG_HOME",
     "APPDATA",
 ];
@@ -552,6 +561,15 @@ pub fn all() -> &'static [&'static dyn Adapter] {
         &roo::Roo,
         &continue_ide::ContinueIde,
         &vscode::VsCode,
+        &kilo::Kilo,
+        &qwen_code::QwenCode,
+        &junie::Junie,
+        &augment::Augment,
+        &factory_droid::FactoryDroid,
+        &warp::Warp,
+        &kiro::KiroCli,
+        &kiro::KiroIde,
+        &trae::Trae,
     ]
 }
 
@@ -562,6 +580,8 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("claude", "claude-code"),
     ("grok", "grok-build"),
     ("roo-code", "roo"),
+    ("factorydroid", "factory-droid"),
+    ("qwencode", "qwen-code"),
 ];
 
 /// The canonical id for `id`: an alias becomes the id it stands for, anything
